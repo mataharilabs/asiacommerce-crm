@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\SystemPing;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -15,7 +16,7 @@ class SystemCheckController extends Controller
      */
     public function ping(Request $request): JsonResponse
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = $request->user();
         $userId = (string) $user->getKey();
         $nonce = (string) ($request->input('nonce') ?: Str::uuid());

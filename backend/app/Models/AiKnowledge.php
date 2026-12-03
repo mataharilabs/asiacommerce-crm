@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\AiKnowledgeFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AiKnowledge extends Model
 {
-    /** @use HasFactory<\Database\Factories\AiKnowledgeFactory> */
+    /** @use HasFactory<AiKnowledgeFactory> */
     use HasFactory, HasUlids;
 
     protected $table = 'ai_knowledge';

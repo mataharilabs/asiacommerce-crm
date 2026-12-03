@@ -95,9 +95,6 @@ class QStashSignature
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
     }
 
-    /**
-     * @return string|false
-     */
     private static function base64UrlDecode(string $data): string|false
     {
         return base64_decode(strtr($data, '-_', '+/'), true);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\ChannelFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Channel extends Model
 {
-    /** @use HasFactory<\Database\Factories\ChannelFactory> */
+    /** @use HasFactory<ChannelFactory> */
     use HasFactory, HasUlids;
 
     public const PROVIDER_BAILEYS = 'baileys';

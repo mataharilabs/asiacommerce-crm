@@ -3,6 +3,7 @@
 use App\Models\Conversation;
 use App\Models\Team;
 use App\Models\User;
+use Illuminate\Testing\TestResponse;
 
 /**
  * Channel authorization mirrors the HTTP team policy: agents may only subscribe
@@ -20,7 +21,7 @@ beforeEach(function () {
     $this->salesConversation = Conversation::factory()->forTeam($this->sales)->create();
 });
 
-function authChannel(User $user, string $channel): \Illuminate\Testing\TestResponse
+function authChannel(User $user, string $channel): TestResponse
 {
     return test()->actingAs($user)->postJson('/broadcasting/auth', [
         'socket_id' => '123.456',

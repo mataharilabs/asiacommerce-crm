@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\LabelFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Label extends Model
 {
-    /** @use HasFactory<\Database\Factories\LabelFactory> */
+    /** @use HasFactory<LabelFactory> */
     use HasFactory, HasUlids;
 
     protected $fillable = [

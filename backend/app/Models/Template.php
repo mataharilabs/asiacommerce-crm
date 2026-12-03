@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use Database\Factories\TemplateFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Template extends Model
 {
-    /** @use HasFactory<\Database\Factories\TemplateFactory> */
+    /** @use HasFactory<TemplateFactory> */
     use HasFactory, HasUlids;
 
     public const KIND_QUICK_REPLY = 'quick_reply';

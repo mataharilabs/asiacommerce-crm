@@ -54,6 +54,9 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
+      - name: Prepare .env
+        run: cp .env.example .env
+
       - name: Lint (Pint)
         run: ./vendor/bin/pint --test
 

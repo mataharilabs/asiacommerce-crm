@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use Database\Factories\AiDraftFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AiDraft extends Model
 {
-    /** @use HasFactory<\Database\Factories\AiDraftFactory> */
+    /** @use HasFactory<AiDraftFactory> */
     use HasFactory, HasUlids;
 
     public const STATUS_PENDING = 'pending';

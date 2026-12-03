@@ -2,6 +2,7 @@
 
 use App\Models\ProcessedJob;
 use App\Support\QStashSignature;
+use Illuminate\Testing\TestResponse;
 
 const SK = 'sk_test_current';
 
@@ -13,7 +14,7 @@ beforeEach(function () {
 /**
  * POST /api/jobs/{job} with a valid QStash signature over $body.
  */
-function postSignedJob(string $job, string $body, string $messageId): \Illuminate\Testing\TestResponse
+function postSignedJob(string $job, string $body, string $messageId): TestResponse
 {
     $token = QStashSignature::sign(SK, $body);
 
