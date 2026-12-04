@@ -12,10 +12,18 @@
  * entrypoint once the runtime boots cleanly.
  */
 
+// Serverless discards the HTTP body when PHP exits non-zero, so mirror every
+// diagnostic to STDERR, which Vercel always captures into the runtime log.
+function acrm_diag(string $msg): void
+{
+    @fwrite(STDERR, '[ACRM_DIAG] '.$msg."\n");
+}
+
 // Capture fatal errors (e.g. a missing vendor/autoload.php) that try/catch cannot.
 register_shutdown_function(function (): void {
     $e = error_get_last();
     if ($e !== null && in_array($e['type'], [E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR], true)) {
+        acrm_diag('FATAL '.$e['message'].' in '.$e['file'].':'.$e['line']);
         if (! headers_sent()) {
             http_response_code(500);
             header('Content-Type: text/plain; charset=utf-8');
@@ -24,6 +32,8 @@ register_shutdown_function(function (): void {
         echo $e['message']."\n in ".$e['file'].':'.$e['line']."\n";
     }
 });
+
+acrm_diag('entrypoint reached; php='.PHP_VERSION);
 
 $root = dirname(__DIR__);
 $autoload = $root.'/vendor/autoload.php';
@@ -44,6 +54,7 @@ if (isset($_GET['diag'])) {
     echo 'DB_URL_DIRECT set='.(getenv('DB_URL_DIRECT') ? 'yes' : 'NO')."\n";
     echo 'APP_URL='.(getenv('APP_URL') ?: '(unset)')."\n";
     echo 'root listing: '.implode(', ', array_slice(scandir($root) ?: [], 0, 40))."\n";
+    acrm_diag('snapshot vendor='.(is_file($autoload) ? 'yes' : 'NO').' app_key='.(getenv('APP_KEY') ? 'yes' : 'NO'));
     exit;
 }
 
@@ -53,12 +64,15 @@ use Illuminate\Http\Request;
 define('LARAVEL_START', microtime(true));
 
 if (! is_file($autoload)) {
+    acrm_diag('vendor/autoload.php MISSING at '.$autoload.' => composer install did not run');
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     echo "DIAG: vendor/autoload.php is MISSING at {$autoload}\n";
     echo "=> Composer dependencies were not installed for the PHP function.\n";
     exit;
 }
+
+acrm_diag('vendor present; requiring autoload');
 
 require $autoload;
 
@@ -68,6 +82,7 @@ try {
 
     $app->handleRequest(Request::capture());
 } catch (\Throwable $e) {
+    acrm_diag('THROWABLE '.get_class($e).': '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine());
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     echo "DIAG THROWABLE\n";
