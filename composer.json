@@ -1,0 +1,30 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "asiacommerce/crm-vercel",
+    "description": "Vercel-only shim. vercel-php requires composer.json at the repo root and installs vendor/ at build. The canonical Laravel app lives in backend/ (used by CI, local dev, and a VPS fallback); this root manifest exists ONLY so the serverless PHP spike can boot backend/ via api/index.php. Keep its require block in sync with backend/composer.json.",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "guzzlehttp/guzzle": "^7.8",
+        "laravel/framework": "^13.17",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^3.0",
+        "pusher/pusher-php-server": "^7.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "backend/app/",
+            "Database\\Factories\\": "backend/database/factories/",
+            "Database\\Seeders\\": "backend/database/seeders/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

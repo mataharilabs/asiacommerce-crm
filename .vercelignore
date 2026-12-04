@@ -1,0 +1,9 @@
+# vendor/ and node_modules are installed during the Vercel build.
+vendor
+backend/vendor
+node_modules
+frontend/node_modules
+frontend/dist
+.git
+.github
+docs
