@@ -33,7 +33,14 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
-        <env name="BROADCAST_CONNECTION" value="null"/>
+        <!-- Use the Pusher broadcaster so routes/channels.php channel
+             definitions register on it (auth signing is local HMAC, no
+             network). Fake credentials keep it offline. -->
+        <env name="BROADCAST_CONNECTION" value="pusher"/>
+        <env name="PUSHER_APP_ID" value="test-app"/>
+        <env name="PUSHER_APP_KEY" value="test-key"/>
+        <env name="PUSHER_APP_SECRET" value="test-secret"/>
+        <env name="PUSHER_APP_CLUSTER" value="mt1"/>
         <env name="QSTASH_CURRENT_SIGNING_KEY" value="test_current_signing_key"/>
         <env name="QSTASH_NEXT_SIGNING_KEY" value="test_next_signing_key"/>
         <env name="CRON_SECRET" value="test_cron_secret"/>
