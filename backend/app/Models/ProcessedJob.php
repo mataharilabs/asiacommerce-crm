@@ -6,6 +6,7 @@ use Database\Factories\ProcessedJobFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * Tracks each QStash job delivery for idempotency and retry demonstration.
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $attempts
  * @property string $status
- * @property \Illuminate\Support\Carbon|null $completed_at
+ * @property Carbon|null $completed_at
  */
 class ProcessedJob extends Model
 {
