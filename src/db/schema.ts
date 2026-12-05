@@ -1,0 +1,148 @@
+import {
+  boolean,
+  char,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
+
+/**
+ * Drizzle definitions mirror the existing Neon tables (originally created by the
+ * Laravel migrations): ULID primary keys are char(26), timestamps are `timestamp
+ * without time zone`, JSON columns are jsonb.
+ */
+
+const id = () => char('id', { length: 26 }).primaryKey();
+const fk = (name: string) => char(name, { length: 26 });
+const ts = (name: string) => timestamp(name, { withTimezone: false, mode: 'date' });
+
+export const teams = pgTable('teams', {
+  id: id(),
+  name: varchar('name', { length: 255 }).notNull(),
+  assignmentRule: varchar('assignment_rule', { length: 255 }).notNull().default('round_robin'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const users = pgTable('users', {
+  id: id(),
+  name: varchar('name', { length: 255 }).notNull(),
+  email: varchar('email', { length: 255 }).notNull(),
+  emailVerifiedAt: ts('email_verified_at'),
+  password: varchar('password', { length: 255 }).notNull(),
+  role: varchar('role', { length: 255 }).notNull().default('agent'),
+  teamId: fk('team_id'),
+  isOnline: boolean('is_online').notNull().default(false),
+  lastSeenAt: ts('last_seen_at'),
+  rememberToken: varchar('remember_token', { length: 100 }),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const contacts = pgTable('contacts', {
+  id: id(),
+  name: varchar('name', { length: 255 }),
+  phoneE164: varchar('phone_e164', { length: 255 }),
+  email: varchar('email', { length: 255 }),
+  company: varchar('company', { length: 255 }),
+  city: varchar('city', { length: 255 }),
+  interest: varchar('interest', { length: 255 }),
+  ownerId: fk('owner_id'),
+  custom: jsonb('custom'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const contactIdentities = pgTable('contact_identities', {
+  id: id(),
+  contactId: fk('contact_id').notNull(),
+  channelType: varchar('channel_type', { length: 255 }).notNull(),
+  externalId: varchar('external_id', { length: 255 }).notNull(),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const labels = pgTable('labels', {
+  id: id(),
+  name: varchar('name', { length: 255 }).notNull(),
+  color: varchar('color', { length: 255 }).notNull().default('#64748b'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const conversations = pgTable('conversations', {
+  id: id(),
+  contactId: fk('contact_id').notNull(),
+  teamId: fk('team_id').notNull(),
+  channelId: fk('channel_id'),
+  status: varchar('status', { length: 255 }).notNull().default('new'),
+  handledBy: varchar('handled_by', { length: 255 }).notNull().default('human'),
+  assigneeId: fk('assignee_id'),
+  aiAgentId: fk('ai_agent_id'),
+  lastMessageAt: ts('last_message_at'),
+  lastInboundAt: ts('last_inbound_at'),
+  unreadCount: integer('unread_count').notNull().default(0),
+  sentiment: varchar('sentiment', { length: 255 }),
+  aiSummary: text('ai_summary'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const messages = pgTable('messages', {
+  id: id(),
+  conversationId: fk('conversation_id').notNull(),
+  contactId: fk('contact_id'),
+  channelId: fk('channel_id'),
+  direction: varchar('direction', { length: 255 }).notNull(),
+  senderType: varchar('sender_type', { length: 255 }).notNull(),
+  senderId: fk('sender_id'),
+  type: varchar('type', { length: 255 }).notNull().default('text'),
+  body: text('body'),
+  mediaPath: varchar('media_path', { length: 255 }),
+  mediaMime: varchar('media_mime', { length: 255 }),
+  externalId: varchar('external_id', { length: 255 }),
+  status: varchar('status', { length: 255 }).notNull().default('pending'),
+  error: text('error'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const conversationEvents = pgTable('conversation_events', {
+  id: id(),
+  conversationId: fk('conversation_id').notNull(),
+  type: varchar('type', { length: 255 }).notNull(),
+  actorType: varchar('actor_type', { length: 255 }),
+  actorId: fk('actor_id'),
+  meta: jsonb('meta'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const processedJobs = pgTable('processed_jobs', {
+  id: id(),
+  job: varchar('job', { length: 255 }).notNull(),
+  idempotencyKey: varchar('idempotency_key', { length: 255 }).notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  status: varchar('status', { length: 255 }).notNull().default('pending'),
+  payload: jsonb('payload'),
+  completedAt: ts('completed_at'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const webhookLogs = pgTable('webhook_logs', {
+  id: id(),
+  source: varchar('source', { length: 255 }).notNull(),
+  payload: jsonb('payload'),
+  processedAt: ts('processed_at'),
+  error: text('error'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export type User = typeof users.$inferSelect;
+export type Team = typeof teams.$inferSelect;
+export type Conversation = typeof conversations.$inferSelect;
