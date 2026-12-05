@@ -1,35 +1,22 @@
 # Dependencies
-/backend/vendor
-/frontend/node_modules
 node_modules
 
+# Next.js
+/.next
+/out
+next-env.d.ts
+
 # Build output
-/frontend/dist
 /.vercel
 *.tsbuildinfo
+
+# Drizzle
+/drizzle/meta
 
 # Environment
 .env
 .env.*
 !.env.example
-/backend/.env
-/backend/.env.*
-!/backend/.env.example
-
-# Laravel
-/backend/storage/*.key
-/backend/storage/framework/cache/*
-/backend/storage/framework/sessions/*
-/backend/storage/framework/views/*
-/backend/storage/logs/*
-/backend/bootstrap/cache/*.php
-/backend/public/storage
-
-# Tooling
-/backend/.phpunit.cache
-/backend/.phpunit.result.cache
-/backend/.php-cs-fixer.cache
-.phpstan.cache
 
 # OS / editor
 .DS_Store
@@ -38,4 +25,3 @@ Thumbs.db
 
 # Local tooling
 /.claude/settings.local.json
-/.vercel

@@ -1,0 +1,50 @@
+import 'server-only';
+
+/**
+ * Server-side environment access. Secrets are read lazily (not at import) so a
+ * `next build` without secrets — e.g. in CI — never fails; each getter throws
+ * only when the value is actually needed at request time.
+ */
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+function optional(name: string, fallback = ''): string {
+  return process.env[name] ?? fallback;
+}
+
+export const env = {
+  get appUrl() {
+    return optional('NEXT_PUBLIC_APP_URL', 'http://localhost:3000');
+  },
+  get authSecret() {
+    return required('AUTH_SECRET');
+  },
+  get dbUrl() {
+    return required('DB_URL');
+  },
+  get dbUrlDirect() {
+    return process.env.DB_URL_DIRECT || required('DB_URL');
+  },
+  get qstashCurrentKey() {
+    return required('QSTASH_CURRENT_SIGNING_KEY');
+  },
+  get qstashNextKey() {
+    return required('QSTASH_NEXT_SIGNING_KEY');
+  },
+  get cronSecret() {
+    return required('CRON_SECRET');
+  },
+  get pusher() {
+    return {
+      appId: required('PUSHER_APP_ID'),
+      key: required('NEXT_PUBLIC_PUSHER_KEY'),
+      secret: required('PUSHER_SECRET'),
+      cluster: optional('NEXT_PUBLIC_PUSHER_CLUSTER', 'ap1'),
+    };
+  },
+};

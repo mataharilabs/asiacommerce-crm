@@ -1,36 +1,7 @@
 {
-    "$schema": "https://openapi.vercel.sh/vercel.json",
-    "framework": null,
-    "buildCommand": "cd frontend && npm run build",
-    "installCommand": "cd frontend && npm install",
-    "outputDirectory": "frontend/dist",
-    "functions": {
-        "api/index.php": {
-            "runtime": "vercel-php@0.7.4",
-            "maxDuration": 30,
-            "includeFiles": "backend/**"
-        }
-    },
-    "rewrites": [
-        { "source": "/api/(.*)", "destination": "/api/index.php" },
-        { "source": "/broadcasting/(.*)", "destination": "/api/index.php" },
-        { "source": "/sanctum/(.*)", "destination": "/api/index.php" },
-        { "source": "/up", "destination": "/api/index.php" },
-        { "source": "/(.*)", "destination": "/index.html" }
-    ],
-    "crons": [
-        { "path": "/api/cron/ping", "schedule": "0 3 * * *" },
-        { "path": "/api/cron/cleanup-webhook-logs", "schedule": "30 3 * * *" }
-    ],
-    "env": {
-        "APP_CONFIG_CACHE": "/tmp/config.php",
-        "APP_EVENTS_CACHE": "/tmp/events.php",
-        "APP_PACKAGES_CACHE": "/tmp/packages.php",
-        "APP_ROUTES_CACHE": "/tmp/routes.php",
-        "APP_SERVICES_CACHE": "/tmp/services.php",
-        "VIEW_COMPILED_PATH": "/tmp",
-        "CACHE_STORE": "array",
-        "SESSION_DRIVER": "cookie",
-        "LOG_CHANNEL": "stderr"
-    }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/ping", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/cleanup-webhook-logs", "schedule": "30 3 * * *" }
+  ]
 }

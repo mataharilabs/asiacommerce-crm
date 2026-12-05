@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  backend:
-    name: Backend (Pint, PHPStan, Pest)
+  verify:
+    name: Lint, Typecheck, Test, Build
     runs-on: ubuntu-latest
 
     services:
@@ -26,69 +26,35 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-    defaults:
-      run:
-        working-directory: backend
+    env:
+      AUTH_SECRET: ci-secret-0123456789abcdef0123456789abcdef
+      CRON_SECRET: test-cron-secret
+      QSTASH_CURRENT_SIGNING_KEY: sig_test_current
+      QSTASH_NEXT_SIGNING_KEY: sig_test_next
+      PUSHER_APP_ID: test-app
+      PUSHER_SECRET: test-secret
+      NEXT_PUBLIC_PUSHER_KEY: test-key
+      NEXT_PUBLIC_PUSHER_CLUSTER: ap1
+      DB_URL: postgres://asiacommerce:secret@localhost:5432/asiacommerce_test
+      DB_URL_DIRECT: postgres://asiacommerce:secret@localhost:5432/asiacommerce_test
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/setup-node@v4
         with:
-          php-version: '8.3'
-          extensions: mbstring, pdo, pdo_pgsql, pgsql, bcmath, intl, tokenizer, xml, ctype, openssl
-          coverage: none
-          tools: composer:v2
-
-      - name: Validate composer.json
-        run: composer validate --strict
-
-      - name: Cache Composer packages
-        uses: actions/cache@v4
-        with:
-          path: backend/vendor
-          key: composer-${{ hashFiles('backend/composer.json') }}
-          restore-keys: composer-
-
-      - name: Install dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      - name: Prepare .env
-        run: cp .env.example .env
-
-      - name: Lint (Pint)
-        run: ./vendor/bin/pint --test
-
-      - name: Static analysis (PHPStan level 6)
-        run: ./vendor/bin/phpstan analyse --no-progress
-
-      - name: Tests (Pest)
-        run: ./vendor/bin/pest
-
-  frontend:
-    name: Frontend (ESLint, build)
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+          node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - run: npm ci
 
-      - name: Lint (ESLint)
-        run: npm run lint
+      - name: Apply schema to the service database
+        run: npm run db:push -- --force
 
-      - name: Build
-        run: npm run build
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      - run: npm run test
+
+      - run: npm run build
