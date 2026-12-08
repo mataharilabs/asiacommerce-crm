@@ -1,0 +1,57 @@
+/**
+ * Channel abstraction (BRIEF "Adapter channel"). The inbox never knows which
+ * adapter is in use; adding Instagram later is just another implementation.
+ */
+
+export type MessageType = 'text' | 'image' | 'document' | 'audio' | 'video' | 'template';
+
+export type NormalizedInbound = {
+  externalId: string;
+  from: string; // raw sender id/number — caller normalises to E.164
+  fromMe: boolean;
+  pushName?: string;
+  type: MessageType;
+  body?: string;
+  mediaUrl?: string;
+  mediaMime?: string;
+  quotedExternalId?: string;
+  timestamp?: number;
+};
+
+export type NormalizedStatus = {
+  externalId: string;
+  status: 'sent' | 'delivered' | 'read' | 'failed';
+  error?: string;
+};
+
+export type ConnectionState = 'connected' | 'disconnected' | 'pending_qr';
+
+export type ParsedWebhook =
+  | { kind: 'message'; message: NormalizedInbound }
+  | { kind: 'status'; update: NormalizedStatus }
+  | { kind: 'connection'; state: ConnectionState }
+  | { kind: 'ignore' };
+
+export type OutboundMessage = {
+  to: string;
+  type: MessageType;
+  body?: string;
+  mediaUrl?: string;
+  caption?: string;
+  filename?: string;
+};
+
+export interface ChannelAdapter {
+  send(message: OutboundMessage): Promise<{ id: string }>;
+  parseWebhook(payload: unknown): ParsedWebhook;
+  connectionStatus(): Promise<{ state: ConnectionState }>;
+  qr(): Promise<{ qr: string | null; state: ConnectionState }>;
+  logout(): Promise<void>;
+}
+
+/** Decrypted shape of a Baileys channel's `credentials` column. */
+export type BaileysCredentials = {
+  gatewayUrl: string;
+  apiKey: string;
+  webhookSecret: string;
+};
