@@ -143,6 +143,59 @@ export const webhookLogs = pgTable('webhook_logs', {
   updatedAt: ts('updated_at'),
 });
 
+export const channels = pgTable('channels', {
+  id: id(),
+  type: varchar('type', { length: 255 }).notNull().default('whatsapp'),
+  provider: varchar('provider', { length: 255 }).notNull().default('baileys'),
+  name: varchar('name', { length: 255 }).notNull(),
+  phoneE164: varchar('phone_e164', { length: 255 }),
+  teamId: fk('team_id'),
+  status: varchar('status', { length: 255 }).notNull().default('disconnected'),
+  credentials: text('credentials'),
+  connectedAt: ts('connected_at'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const templates = pgTable('templates', {
+  id: id(),
+  kind: varchar('kind', { length: 255 }).notNull().default('quick_reply'),
+  shortcut: varchar('shortcut', { length: 255 }),
+  title: varchar('title', { length: 255 }).notNull(),
+  body: text('body').notNull(),
+  teamId: fk('team_id'),
+  channelId: fk('channel_id'),
+  language: varchar('language', { length: 255 }).notNull().default('id'),
+  category: varchar('category', { length: 255 }),
+  metaStatus: varchar('meta_status', { length: 255 }),
+  metaRejectReason: text('meta_reject_reason'),
+  usageCount: integer('usage_count').notNull().default(0),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const notes = pgTable('notes', {
+  id: id(),
+  conversationId: fk('conversation_id').notNull(),
+  userId: fk('user_id'),
+  body: text('body').notNull(),
+  mentions: jsonb('mentions'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const contactLabel = pgTable('contact_label', {
+  id: id(),
+  contactId: fk('contact_id').notNull(),
+  labelId: fk('label_id').notNull(),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
 export type User = typeof users.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
+export type Channel = typeof channels.$inferSelect;
+export type Contact = typeof contacts.$inferSelect;
+export type Message = typeof messages.$inferSelect;
+export type Template = typeof templates.$inferSelect;
