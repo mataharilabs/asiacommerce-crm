@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { channels, contacts, conversations, messages, teams } from '@/db/schema';
+import { channels, contacts, conversations, messages, notes, teams } from '@/db/schema';
 import { canSeeAllTeams, canViewConversation } from '@/lib/auth';
 import type { User } from '@/db/schema';
 
@@ -155,6 +155,38 @@ export async function getConversationDetail(
     .where(eq(messages.conversationId, conversationId))
     .orderBy(messages.createdAt);
 
+  const convNotes = await db
+    .select()
+    .from(notes)
+    .where(eq(notes.conversationId, conversationId));
+
+  const thread: ThreadMessage[] = [
+    ...msgs.map((m) => ({
+      id: m.id,
+      direction: m.direction,
+      senderType: m.senderType,
+      type: m.type,
+      body: m.body ?? null,
+      mediaPath: m.mediaPath ?? null,
+      mediaMime: m.mediaMime ?? null,
+      status: m.status,
+      error: m.error ?? null,
+      createdAt: m.createdAt ? m.createdAt.toISOString() : null,
+    })),
+    ...convNotes.map((n) => ({
+      id: n.id,
+      direction: 'note',
+      senderType: 'note',
+      type: 'note',
+      body: n.body,
+      mediaPath: null,
+      mediaMime: null,
+      status: 'sent',
+      error: null,
+      createdAt: n.createdAt ? n.createdAt.toISOString() : null,
+    })),
+  ].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+
   return {
     id: conv.id,
     contactId: conv.contactId,
@@ -167,17 +199,6 @@ export async function getConversationDetail(
     status: conv.status,
     handledBy: conv.handledBy,
     assigneeId: conv.assigneeId ?? null,
-    messages: msgs.map((m) => ({
-      id: m.id,
-      direction: m.direction,
-      senderType: m.senderType,
-      type: m.type,
-      body: m.body ?? null,
-      mediaPath: m.mediaPath ?? null,
-      mediaMime: m.mediaMime ?? null,
-      status: m.status,
-      error: m.error ?? null,
-      createdAt: m.createdAt ? m.createdAt.toISOString() : null,
-    })),
+    messages: thread,
   };
 }
