@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Badge,
   Box,
+  Button,
   Center,
   Flex,
   Group,
   Loader,
   Paper,
+  Popover,
   ScrollArea,
   SegmentedControl,
   Stack,
@@ -19,6 +22,12 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
+
+type QuickReply = { id: string; shortcut: string | null; title: string; body: string };
+
+function applyTemplate(body: string, vars: Record<string, string>): string {
+  return body.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => (k in vars ? vars[k] : `{{${k}}}`));
+}
 
 type ConversationItem = {
   id: string;
@@ -222,9 +231,16 @@ export default function ChatsPage() {
               <Thread messages={detail.messages} />
             </ScrollArea>
 
-            <Box p="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-              <Textarea placeholder="Composer aktif pada slice berikutnya (B2)…" disabled autosize minRows={1} />
-            </Box>
+            <Composer
+              conversationId={detail.id}
+              contactName={detail.contactName}
+              channelName={detail.channelName}
+              channelProvider={detail.channelProvider}
+              onSent={() => {
+                selectConversation(detail.id);
+                load(filter, q);
+              }}
+            />
           </>
         )}
       </Flex>
@@ -262,6 +278,7 @@ function Thread({ messages }: { messages: ThreadMessage[] }) {
         const outgoing = m.direction === 'out';
         const isAi = m.senderType === 'ai';
         const isSystem = m.senderType === 'system';
+        const isNote = m.senderType === 'note';
 
         return (
           <div key={m.id}>
@@ -278,6 +295,20 @@ function Thread({ messages }: { messages: ThreadMessage[] }) {
                   {m.body}
                 </Text>
               </Center>
+            ) : isNote ? (
+              <Flex justify="flex-start">
+                <Paper radius="md" p="xs" maw="75%" bg="yellow.1" c="dark.6">
+                  <Badge size="xs" color="yellow" variant="filled" mb={4}>
+                    Catatan internal
+                  </Badge>
+                  <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+                    {m.body}
+                  </Text>
+                  <Text size="xs" c="dimmed" ta="right">
+                    {timeLabel(m.createdAt)}
+                  </Text>
+                </Paper>
+              </Flex>
             ) : (
               <Flex justify={outgoing ? 'flex-end' : 'flex-start'}>
                 <Paper
@@ -324,5 +355,146 @@ function Field({ label, value }: { label: string; value: string }) {
       </Text>
       <Text size="sm">{value}</Text>
     </div>
+  );
+}
+
+function Composer({
+  conversationId,
+  contactName,
+  channelName,
+  channelProvider,
+  onSent,
+}: {
+  conversationId: string;
+  contactName: string | null;
+  channelName: string | null;
+  channelProvider: string | null;
+  onSent: () => void;
+}) {
+  const [mode, setMode] = useState('reply');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [templates, setTemplates] = useState<QuickReply[]>([]);
+  const [agentName, setAgentName] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [tplRes, meRes] = await Promise.all([fetch('/api/templates'), fetch('/api/auth/me')]);
+      if (!active) return;
+      if (tplRes.ok) setTemplates((await tplRes.json()).templates ?? []);
+      if (meRes.ok) setAgentName((await meRes.json()).user?.name ?? '');
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showTemplates = mode === 'reply' && text.startsWith('/');
+  const query = text.slice(1).toLowerCase();
+  const matches = templates
+    .filter((t) => (t.shortcut ?? '').toLowerCase().includes(query) || t.title.toLowerCase().includes(query))
+    .slice(0, 6);
+
+  function pickTemplate(t: QuickReply) {
+    setText(applyTemplate(t.body, { nama: contactName ?? '', agen: agentName }));
+  }
+
+  async function send() {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError('');
+    const url =
+      mode === 'reply'
+        ? `/api/conversations/${conversationId}/messages`
+        : `/api/conversations/${conversationId}/notes`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+    });
+    setSending(false);
+    if (res.ok) {
+      setText('');
+      onSent();
+    } else {
+      setError((await res.json().catch(() => ({})))?.message ?? 'Gagal mengirim.');
+    }
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  }
+
+  return (
+    <Box p="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
+      <Group justify="space-between" mb={6}>
+        <SegmentedControl
+          size="xs"
+          value={mode}
+          onChange={setMode}
+          data={[
+            { value: 'reply', label: 'Balas' },
+            { value: 'note', label: 'Catatan internal' },
+          ]}
+        />
+        {mode === 'reply' && channelName && (
+          <Group gap={6}>
+            <Text size="xs" c="dimmed">
+              Membalas dari: {channelName}
+            </Text>
+            <Badge size="xs" color={channelProvider === 'cloud_api' ? 'green' : 'yellow'} variant="light">
+              {channelProvider === 'cloud_api' ? 'Resmi · Cloud API' : 'QR · Baileys'}
+            </Badge>
+          </Group>
+        )}
+      </Group>
+      {error && (
+        <Alert color="red" mb={6} variant="light">
+          {error}
+        </Alert>
+      )}
+      <Popover opened={showTemplates && matches.length > 0} position="top-start" width="target">
+        <Popover.Target>
+          <Textarea
+            value={text}
+            onChange={(e) => setText(e.currentTarget.value)}
+            onKeyDown={onKeyDown}
+            placeholder={
+              mode === 'reply'
+                ? 'Ketik balasan…  ( / untuk quick reply · Enter kirim · Shift+Enter baris baru )'
+                : 'Catatan internal (tidak terkirim ke pelanggan)'
+            }
+            autosize
+            minRows={1}
+            maxRows={6}
+          />
+        </Popover.Target>
+        <Popover.Dropdown p={4}>
+          <Stack gap={2}>
+            {matches.map((t) => (
+              <UnstyledButton key={t.id} p="xs" onClick={() => pickTemplate(t)} style={{ borderRadius: 6 }}>
+                <Text size="sm" fw={600}>
+                  {t.shortcut} · {t.title}
+                </Text>
+                <Text size="xs" c="dimmed" truncate>
+                  {t.body}
+                </Text>
+              </UnstyledButton>
+            ))}
+          </Stack>
+        </Popover.Dropdown>
+      </Popover>
+      <Group justify="flex-end" mt={6}>
+        <Button size="xs" onClick={send} loading={sending} color={mode === 'note' ? 'yellow' : undefined}>
+          {mode === 'reply' ? 'Kirim' : 'Simpan catatan'}
+        </Button>
+      </Group>
+    </Box>
   );
 }
