@@ -8,6 +8,7 @@ import { canViewConversation } from '@/lib/auth';
 import { getAdapter } from '@/lib/channels';
 import type { MessageType } from '@/lib/channels/types';
 import { publishJob, qstashConfigured } from '@/lib/qstash';
+import { emitActivity, emitThreadRefresh } from '@/lib/realtime';
 import type { User } from '@/db/schema';
 
 export class SendError extends Error {
@@ -94,6 +95,8 @@ export async function sendMessage(
     .set({ lastMessageAt: now, status: conv.status === 'new' ? 'open' : conv.status, updatedAt: now })
     .where(eq(conversations.id, conversationId));
 
+  await emitActivity(conv.teamId, conversationId);
+
   // Resilient delivery via QStash (retries on failure) when configured; the
   // message is already 'pending' and shown immediately. Otherwise send inline.
   if (qstashConfigured()) {
@@ -160,8 +163,10 @@ export async function deliverMessage(messageId: string): Promise<void> {
       .update(messages)
       .set({ externalId: id, status: 'sent', error: null, updatedAt: new Date() })
       .where(eq(messages.id, messageId));
+    await emitThreadRefresh(msg.conversationId);
   } catch (error) {
     await mark(messageId, 'failed', error instanceof Error ? error.message : 'send failed');
+    await emitThreadRefresh(msg.conversationId);
     throw error; // surface to QStash for retry
   }
 }

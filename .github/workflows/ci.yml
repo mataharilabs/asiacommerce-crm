@@ -31,8 +31,8 @@ jobs:
       CRON_SECRET: test-cron-secret
       QSTASH_CURRENT_SIGNING_KEY: sig_test_current
       QSTASH_NEXT_SIGNING_KEY: sig_test_next
-      PUSHER_APP_ID: test-app
-      PUSHER_SECRET: test-secret
+      # No PUSHER_APP_ID/SECRET here on purpose: realtime emits become a no-op in
+      # CI so the DB tests make no outbound Pusher calls.
       NEXT_PUBLIC_PUSHER_KEY: test-key
       NEXT_PUBLIC_PUSHER_CLUSTER: ap1
       DB_URL: postgres://asiacommerce:secret@localhost:5432/asiacommerce_test
