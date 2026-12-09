@@ -7,6 +7,7 @@ import { channels, contacts, conversations, messages } from '@/db/schema';
 import { canViewConversation } from '@/lib/auth';
 import { getAdapter } from '@/lib/channels';
 import type { MessageType } from '@/lib/channels/types';
+import { publishJob, qstashConfigured } from '@/lib/qstash';
 import type { User } from '@/db/schema';
 
 export class SendError extends Error {
@@ -93,25 +94,74 @@ export async function sendMessage(
     .set({ lastMessageAt: now, status: conv.status === 'new' ? 'open' : conv.status, updatedAt: now })
     .where(eq(conversations.id, conversationId));
 
+  // Resilient delivery via QStash (retries on failure) when configured; the
+  // message is already 'pending' and shown immediately. Otherwise send inline.
+  if (qstashConfigured()) {
+    await publishJob('send-message', { messageId });
+    return { messageId, externalId: null, status: 'pending' };
+  }
+
+  try {
+    await deliverMessage(messageId);
+  } catch {
+    // inline failure already recorded on the message row
+  }
+  const row = (
+    await db
+      .select({ externalId: messages.externalId, status: messages.status })
+      .from(messages)
+      .where(eq(messages.id, messageId))
+      .limit(1)
+  )[0];
+  return { messageId, externalId: row?.externalId ?? null, status: row?.status ?? 'pending' };
+}
+
+async function mark(messageId: string, status: string, error: string | null): Promise<void> {
+  await getDb()
+    .update(messages)
+    .set({ status, error, updatedAt: new Date() })
+    .where(eq(messages.id, messageId));
+}
+
+/**
+ * Perform the actual send via the channel adapter and update delivery status.
+ * Called inline (no QStash) or from the `send-message` job. Idempotent: a
+ * message that already has an external id is skipped. Throws on failure so
+ * QStash retries.
+ */
+export async function deliverMessage(messageId: string): Promise<void> {
+  const db = getDb();
+  const msg = (await db.select().from(messages).where(eq(messages.id, messageId)).limit(1))[0];
+  if (!msg) return;
+  if (msg.externalId) return; // already delivered
+
+  if (!msg.channelId) {
+    await mark(messageId, 'failed', 'Tidak ada channel pengirim.');
+    return;
+  }
+  const channel = (await db.select().from(channels).where(eq(channels.id, msg.channelId)).limit(1))[0];
+  const contact = msg.contactId
+    ? (await db.select().from(contacts).where(eq(contacts.id, msg.contactId)).limit(1))[0]
+    : undefined;
+  const to = contact?.phoneE164 ?? '';
+  if (!channel || !to) {
+    await mark(messageId, 'failed', 'Channel atau nomor kontak tidak lengkap.');
+    return;
+  }
+
   try {
     const { id } = await getAdapter(channel).send({
       to,
-      type,
-      body: input.body,
-      mediaUrl: input.mediaUrl,
-      caption: input.caption,
-      filename: input.filename,
+      type: msg.type as MessageType,
+      body: msg.body ?? undefined,
+      mediaUrl: msg.mediaPath ?? undefined,
     });
     await db
       .update(messages)
-      .set({ externalId: id, status: 'sent', updatedAt: new Date() })
+      .set({ externalId: id, status: 'sent', error: null, updatedAt: new Date() })
       .where(eq(messages.id, messageId));
-    return { messageId, externalId: id, status: 'sent' };
   } catch (error) {
-    await db
-      .update(messages)
-      .set({ status: 'failed', error: error instanceof Error ? error.message : 'send failed', updatedAt: new Date() })
-      .where(eq(messages.id, messageId));
-    return { messageId, externalId: null, status: 'failed' };
+    await mark(messageId, 'failed', error instanceof Error ? error.message : 'send failed');
+    throw error; // surface to QStash for retry
   }
 }

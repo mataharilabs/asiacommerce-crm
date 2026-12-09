@@ -70,7 +70,7 @@ export async function runJob(
   return { status: 'completed', attempts };
 }
 
-async function dispatch(job: string, attempts: number, _payload: unknown): Promise<void> {
+async function dispatch(job: string, attempts: number, payload: unknown): Promise<void> {
   switch (job) {
     case 'sample':
       // Fail on the first delivery so QStash retries; succeed from the 2nd.
@@ -78,11 +78,18 @@ async function dispatch(job: string, attempts: number, _payload: unknown): Promi
         throw new JobError('sample job failed on first attempt (expected)');
       }
       return;
+    case 'send-message': {
+      const messageId = (payload as { messageId?: string })?.messageId;
+      if (!messageId) throw new JobError('send-message: messageId missing');
+      const { deliverMessage } = await import('@/lib/outbound');
+      await deliverMessage(messageId);
+      return;
+    }
     default:
       throw new JobError(`Unknown job: ${job}`);
   }
 }
 
 export function isKnownJob(job: string): boolean {
-  return job === 'sample';
+  return job === 'sample' || job === 'send-message';
 }

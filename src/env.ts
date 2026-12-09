@@ -36,6 +36,15 @@ export const env = {
   get qstashNextKey() {
     return required('QSTASH_NEXT_SIGNING_KEY');
   },
+  get qstashUrl() {
+    return optional('QSTASH_URL', 'https://qstash.upstash.io');
+  },
+  get qstashToken() {
+    return process.env.QSTASH_TOKEN ?? '';
+  },
+  get jobsCallbackUrl() {
+    return process.env.JOBS_CALLBACK_URL || optional('NEXT_PUBLIC_APP_URL', 'http://localhost:3000');
+  },
   get cronSecret() {
     return required('CRON_SECRET');
   },
