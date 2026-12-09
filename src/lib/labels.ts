@@ -39,3 +39,14 @@ export async function removeContactLabel(contactId: string, labelId: string): Pr
     .delete(contactLabel)
     .where(and(eq(contactLabel.contactId, contactId), eq(contactLabel.labelId, labelId)));
 }
+
+export async function createLabel(name: string, color: string): Promise<{ id: string }> {
+  const id = ulid();
+  const now = new Date();
+  await getDb().insert(labels).values({ id, name, color, createdAt: now, updatedAt: now });
+  return { id };
+}
+
+export async function updateLabel(id: string, name: string, color: string): Promise<void> {
+  await getDb().update(labels).set({ name, color, updatedAt: new Date() }).where(eq(labels.id, id));
+}
