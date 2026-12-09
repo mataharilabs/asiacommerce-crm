@@ -55,7 +55,9 @@ export async function ingestMessage(channelId: string, inbound: NormalizedInboun
 
   const phone = normalizeE164(inbound.from);
   const contactId = await resolveContact(phone, inbound.pushName);
-  await ensureIdentity(contactId, 'whatsapp', inbound.from);
+  // Store the full WhatsApp JID (…@s.whatsapp.net or …@lid) so replies can go
+  // back to the exact JID — a LID sender has no usable phone number.
+  await ensureIdentity(contactId, 'whatsapp', inbound.fromJid || inbound.from);
 
   const isInbound = !inbound.fromMe;
   const { conversationId, created } = await resolveConversation(contactId, teamId, channelId, isInbound, now);
