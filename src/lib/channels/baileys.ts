@@ -88,6 +88,7 @@ export class BaileysGatewayAdapter implements ChannelAdapter {
         message: {
           externalId: String(p.id ?? ''),
           from,
+          fromJid: p.fromJid ? String(p.fromJid) : undefined,
           fromMe: Boolean(p.fromMe),
           pushName: p.pushName ? String(p.pushName) : undefined,
           type: normalizeType(String(p.type ?? 'text')),

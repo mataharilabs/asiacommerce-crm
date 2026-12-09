@@ -7,7 +7,8 @@ export type MessageType = 'text' | 'image' | 'document' | 'audio' | 'video' | 't
 
 export type NormalizedInbound = {
   externalId: string;
-  from: string; // raw sender id/number — caller normalises to E.164
+  from: string; // raw sender number — caller normalises to E.164 (display/match)
+  fromJid?: string; // full WhatsApp JID (…@s.whatsapp.net or …@lid) for exact replies
   fromMe: boolean;
   pushName?: string;
   type: MessageType;

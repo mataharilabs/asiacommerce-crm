@@ -1,9 +1,9 @@
 import 'server-only';
 
-import { eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getDb } from '@/db';
-import { channels, contacts, conversations, messages } from '@/db/schema';
+import { channels, contactIdentities, contacts, conversations, messages } from '@/db/schema';
 import { canViewConversation } from '@/lib/auth';
 import { getAdapter } from '@/lib/channels';
 import type { MessageType } from '@/lib/channels/types';
@@ -143,10 +143,28 @@ export async function deliverMessage(messageId: string): Promise<void> {
     return;
   }
   const channel = (await db.select().from(channels).where(eq(channels.id, msg.channelId)).limit(1))[0];
-  const contact = msg.contactId
-    ? (await db.select().from(contacts).where(eq(contacts.id, msg.contactId)).limit(1))[0]
-    : undefined;
-  const to = contact?.phoneE164 ?? '';
+
+  // Prefer the stored WhatsApp JID (exact reply target, handles LID senders);
+  // fall back to the contact's E.164 number.
+  let to = '';
+  if (msg.contactId) {
+    const identity = (
+      await db
+        .select({ externalId: contactIdentities.externalId })
+        .from(contactIdentities)
+        .where(and(eq(contactIdentities.contactId, msg.contactId), eq(contactIdentities.channelType, 'whatsapp')))
+        .orderBy(desc(contactIdentities.createdAt))
+        .limit(1)
+    )[0];
+    if (identity?.externalId) {
+      to = identity.externalId;
+    } else {
+      const contact = (
+        await db.select({ phone: contacts.phoneE164 }).from(contacts).where(eq(contacts.id, msg.contactId)).limit(1)
+      )[0];
+      to = contact?.phone ?? '';
+    }
+  }
   if (!channel || !to) {
     await mark(messageId, 'failed', 'Channel atau nomor kontak tidak lengkap.');
     return;
