@@ -55,6 +55,7 @@ export default function ChannelsPage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [opened, { open, close }] = useDisclosure(false);
+  const [reconnectId, setReconnectId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const res = await fetch('/api/channels');
@@ -109,11 +110,18 @@ export default function ChannelsPage() {
                   {c.phoneE164 ?? 'Nomor belum terdeteksi'}
                 </Text>
                 <MethodBadge provider={c.provider} />
-                {c.status !== 'disconnected' && (
-                  <Button variant="light" color="red" size="xs" onClick={() => disconnect(c.id)}>
-                    Putuskan
-                  </Button>
-                )}
+                <Group gap="xs">
+                  {c.status !== 'connected' && (
+                    <Button variant="light" size="xs" onClick={() => setReconnectId(c.id)}>
+                      Sambungkan
+                    </Button>
+                  )}
+                  {c.status !== 'disconnected' && (
+                    <Button variant="light" color="red" size="xs" onClick={() => disconnect(c.id)}>
+                      Putuskan
+                    </Button>
+                  )}
+                </Group>
               </Stack>
             </Card>
           ))}
@@ -132,7 +140,71 @@ export default function ChannelsPage() {
       )}
 
       <AddNumberModal opened={opened} onClose={close} teams={teams} onDone={refresh} />
+      <ReconnectModal channelId={reconnectId} onClose={() => setReconnectId(null)} onDone={refresh} />
     </Stack>
+  );
+}
+
+function ReconnectModal({
+  channelId,
+  onClose,
+  onDone,
+}: {
+  channelId: string | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [qr, setQr] = useState<string | null>(null);
+  const [state, setState] = useState('pending_qr');
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!channelId) return;
+    const tick = async () => {
+      const res = await fetch(`/api/channels/${channelId}/qr`);
+      if (res.ok) {
+        const d = await res.json();
+        setQr(d.qr ?? null);
+        setState(d.state);
+        if (d.state === 'connected' && pollRef.current) {
+          clearInterval(pollRef.current);
+          onDone();
+        }
+      }
+    };
+    tick();
+    pollRef.current = setInterval(tick, 3000);
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [channelId, onDone]);
+
+  return (
+    <Modal opened={channelId !== null} onClose={onClose} title="Sambungkan WhatsApp" size="md">
+      {state === 'connected' ? (
+        <Alert color="green">Tersambung! Nomor siap dipakai.</Alert>
+      ) : qr ? (
+        <Stack align="center" gap="xs">
+          <Text size="sm" c="dimmed">
+            Scan QR dari WhatsApp → Perangkat tertaut
+          </Text>
+          {qr.startsWith('data:') ? <Image src={qr} alt="QR" w={240} h={240} /> : <Code block>{qr}</Code>}
+          <Group gap={6}>
+            <Loader size="xs" />
+            <Text size="xs" c="dimmed">
+              Menunggu pemindaian…
+            </Text>
+          </Group>
+        </Stack>
+      ) : (
+        <Group gap={6}>
+          <Loader size="xs" />
+          <Text size="sm" c="dimmed">
+            Mengambil QR dari gateway…
+          </Text>
+        </Group>
+      )}
+    </Modal>
   );
 }
 
