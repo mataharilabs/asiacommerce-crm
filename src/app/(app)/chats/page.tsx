@@ -7,6 +7,8 @@ import {
   Box,
   Button,
   Center,
+  CloseButton,
+  Divider,
   Flex,
   Group,
   Loader,
@@ -14,6 +16,7 @@ import {
   Popover,
   ScrollArea,
   SegmentedControl,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -53,13 +56,16 @@ type ThreadMessage = {
 
 type ConversationDetail = {
   id: string;
+  contactId: string;
   contactName: string | null;
   phoneE164: string | null;
+  teamId: string;
   teamName: string | null;
   channelName: string | null;
   channelProvider: string | null;
   status: string;
   handledBy: string;
+  assigneeId: string | null;
   messages: ThreadMessage[];
 };
 
@@ -245,20 +251,16 @@ export default function ChatsPage() {
         )}
       </Flex>
 
-      {/* Right: contact panel */}
+      {/* Right: contact panel + actions */}
       {detail && (
-        <Stack w={280} p="sm" visibleFrom="md" style={{ borderLeft: '1px solid var(--mantine-color-default-border)' }}>
-          <Title order={5}>Profil</Title>
-          <Field label="Nama" value={detail.contactName || '—'} />
-          <Field label="Nomor" value={detail.phoneE164 || '—'} />
-          <Field label="Tim" value={detail.teamName || '—'} />
-          <Field label="Nomor masuk" value={detail.channelName || '—'} />
-          <Field label="Status" value={detail.status} />
-          <Field label="Ditangani" value={detail.handledBy === 'ai' ? 'AI' : 'Manusia'} />
-          <Text size="xs" c="dimmed" mt="md">
-            Aksi (Ambil/Oper/Selesai), label, dan assignee di slice B3.
-          </Text>
-        </Stack>
+        <RightPanel
+          key={detail.id}
+          detail={detail}
+          onChanged={() => {
+            selectConversation(detail.id);
+            load(filter, q);
+          }}
+        />
       )}
     </Flex>
   );
@@ -355,6 +357,163 @@ function Field({ label, value }: { label: string; value: string }) {
       </Text>
       <Text size="sm">{value}</Text>
     </div>
+  );
+}
+
+type NamedId = { id: string; name: string };
+type LabelItem = { id: string; name: string; color: string };
+
+function RightPanel({ detail, onChanged }: { detail: ConversationDetail; onChanged: () => void }) {
+  const [meId, setMeId] = useState('');
+  const [teams, setTeams] = useState<NamedId[]>([]);
+  const [agents, setAgents] = useState<NamedId[]>([]);
+  const [allLabels, setAllLabels] = useState<LabelItem[]>([]);
+  const [contactLabels, setContactLabels] = useState<LabelItem[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const loadLabels = useCallback(async () => {
+    const res = await fetch(`/api/contacts/${detail.contactId}/labels`);
+    if (res.ok) setContactLabels((await res.json()).labels ?? []);
+  }, [detail.contactId]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [me, tm, ag, lb] = await Promise.all([
+        fetch('/api/auth/me'),
+        fetch('/api/teams'),
+        fetch(`/api/conversations/${detail.id}/agents`),
+        fetch('/api/labels'),
+      ]);
+      if (!active) return;
+      if (me.ok) setMeId((await me.json()).user?.id ?? '');
+      if (tm.ok) setTeams((await tm.json()).teams ?? []);
+      if (ag.ok) setAgents((await ag.json()).agents ?? []);
+      if (lb.ok) setAllLabels((await lb.json()).labels ?? []);
+      await loadLabels();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [detail.id, loadLabels]);
+
+  async function action(body: Record<string, string>) {
+    setBusy(true);
+    const res = await fetch(`/api/conversations/${detail.id}/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    setBusy(false);
+    if (res.ok) onChanged();
+  }
+
+  async function addLabel(labelId: string) {
+    await fetch(`/api/contacts/${detail.contactId}/labels`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ labelId }),
+    });
+    loadLabels();
+  }
+
+  async function removeLabel(labelId: string) {
+    await fetch(`/api/contacts/${detail.contactId}/labels`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ labelId }),
+    });
+    loadLabels();
+  }
+
+  const assigneeName = agents.find((a) => a.id === detail.assigneeId)?.name ?? null;
+  const otherTeams = teams.filter((t) => t.id !== detail.teamId);
+  const availableLabels = allLabels.filter((l) => !contactLabels.some((c) => c.id === l.id));
+
+  return (
+    <Stack w={300} p="sm" gap="xs" visibleFrom="md" style={{ borderLeft: '1px solid var(--mantine-color-default-border)', overflowY: 'auto' }}>
+      <Title order={5}>Profil</Title>
+      <Field label="Nama" value={detail.contactName || '—'} />
+      <Field label="Nomor" value={detail.phoneE164 || '—'} />
+      <Field label="Tim" value={detail.teamName || '—'} />
+      <Field label="Nomor masuk" value={detail.channelName || '—'} />
+
+      <Divider my={4} />
+      <Text fw={600} size="sm">Status</Text>
+      <Select
+        size="xs"
+        value={detail.status}
+        onChange={(v) => v && action({ action: 'status', status: v })}
+        data={[
+          { value: 'new', label: 'Baru' },
+          { value: 'open', label: 'Terbuka' },
+          { value: 'waiting', label: 'Menunggu pelanggan' },
+          { value: 'closed', label: 'Selesai' },
+        ]}
+        disabled={busy}
+      />
+      <Button size="xs" variant="light" color="gray" disabled={busy || detail.status === 'closed'} onClick={() => action({ action: 'status', status: 'closed' })}>
+        Tandai selesai
+      </Button>
+
+      <Divider my={4} />
+      <Text fw={600} size="sm">Penanggung jawab</Text>
+      <Text size="sm">{assigneeName ?? (detail.assigneeId ? 'Agen lain' : 'Belum ditugaskan')}</Text>
+      <Button size="xs" disabled={busy || detail.assigneeId === meId} onClick={() => action({ action: 'assign', assigneeId: meId })}>
+        Ambil
+      </Button>
+      <Select
+        size="xs"
+        placeholder="Oper ke agen"
+        data={agents.map((a) => ({ value: a.id, label: a.name }))}
+        onChange={(v) => v && action({ action: 'assign', assigneeId: v })}
+        disabled={busy}
+        searchable
+      />
+      <Select
+        size="xs"
+        placeholder="Oper ke tim"
+        data={otherTeams.map((t) => ({ value: t.id, label: t.name }))}
+        onChange={(v) => v && action({ action: 'transfer', teamId: v })}
+        disabled={busy}
+      />
+      <Select
+        size="xs"
+        placeholder="Buka untuk tim lain"
+        data={otherTeams.map((t) => ({ value: t.id, label: t.name }))}
+        onChange={(v) => v && action({ action: 'open_for_team', teamId: v })}
+        disabled={busy}
+      />
+
+      <Divider my={4} />
+      <Text fw={600} size="sm">Label</Text>
+      <Group gap={4}>
+        {contactLabels.length === 0 && (
+          <Text size="xs" c="dimmed">
+            Belum ada label.
+          </Text>
+        )}
+        {contactLabels.map((l) => (
+          <Badge
+            key={l.id}
+            variant="light"
+            style={{ backgroundColor: l.color + '22', color: l.color }}
+            rightSection={<CloseButton size="xs" onClick={() => removeLabel(l.id)} aria-label="Hapus label" />}
+          >
+            {l.name}
+          </Badge>
+        ))}
+      </Group>
+      {availableLabels.length > 0 && (
+        <Select
+          size="xs"
+          placeholder="Tambah label"
+          data={availableLabels.map((l) => ({ value: l.id, label: l.name }))}
+          onChange={(v) => v && addLabel(v)}
+          searchable
+        />
+      )}
+    </Stack>
   );
 }
 
