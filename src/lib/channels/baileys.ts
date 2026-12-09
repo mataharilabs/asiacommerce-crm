@@ -54,13 +54,15 @@ export class BaileysGatewayAdapter implements ChannelAdapter {
     const res = await this.call('/status');
     if (!res.ok) return { state: 'disconnected' };
     const json = (await res.json()) as { status?: string; connected?: boolean };
-    return { state: mapConnection(json.status ?? (json.connected ? 'connected' : 'disconnected')) };
+    if (json.connected) return { state: 'connected' };
+    return { state: mapConnection(json.status ?? 'disconnected') };
   }
 
   async qr(): Promise<{ qr: string | null; state: ConnectionState }> {
     const res = await this.call('/qr');
     if (!res.ok) return { qr: null, state: 'disconnected' };
-    const json = (await res.json()) as { qr?: string; status?: string };
+    const json = (await res.json()) as { qr?: string; status?: string; connected?: boolean };
+    if (json.connected) return { qr: null, state: 'connected' };
     return {
       qr: json.qr ?? null,
       state: mapConnection(json.status ?? (json.qr ? 'qr_required' : 'disconnected')),
