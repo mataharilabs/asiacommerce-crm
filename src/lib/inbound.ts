@@ -13,6 +13,7 @@ import {
   users,
 } from '@/db/schema';
 import { normalizeE164 } from './phone';
+import { emitActivity, emitNotify, emitThreadRefresh } from './realtime';
 import type { NormalizedInbound, NormalizedStatus, ConnectionState } from './channels/types';
 
 export type IngestResult = {
@@ -87,6 +88,20 @@ export async function ingestMessage(channelId: string, inbound: NormalizedInboun
       updatedAt: now,
     })
     .where(eq(conversations.id, conversationId));
+
+  await emitActivity(teamId, conversationId);
+  if (isInbound) {
+    const assigneeId = (
+      await db
+        .select({ assigneeId: conversations.assigneeId })
+        .from(conversations)
+        .where(eq(conversations.id, conversationId))
+        .limit(1)
+    )[0]?.assigneeId;
+    if (assigneeId) {
+      await emitNotify(assigneeId, { conversationId, preview: inbound.body ?? '[media]' });
+    }
+  }
 
   return { deduped: false, conversationId, messageId, createdConversation: created };
 }
@@ -232,7 +247,7 @@ export async function updateMessageStatus(channelId: string, update: NormalizedS
   const db = getDb();
   const msg = (
     await db
-      .select({ id: messages.id })
+      .select({ id: messages.id, conversationId: messages.conversationId })
       .from(messages)
       .where(and(eq(messages.channelId, channelId), eq(messages.externalId, update.externalId)))
       .limit(1)
@@ -242,6 +257,7 @@ export async function updateMessageStatus(channelId: string, update: NormalizedS
     .update(messages)
     .set({ status: update.status, error: update.error ?? null, updatedAt: new Date() })
     .where(eq(messages.id, msg.id));
+  await emitThreadRefresh(msg.conversationId);
   return true;
 }
 

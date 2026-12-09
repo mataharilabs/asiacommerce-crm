@@ -25,8 +25,27 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
+import { useInboxRealtime } from '@/hooks/use-inbox-realtime';
 
 type QuickReply = { id: string; shortcut: string | null; title: string; body: string };
+
+function playBeep() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+  } catch {
+    // ignore — audio is best effort
+  }
+}
 
 function applyTemplate(body: string, vars: Record<string, string>): string {
   return body.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => (k in vars ? vars[k] : `{{${k}}}`));
@@ -99,6 +118,8 @@ export default function ChatsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [meId, setMeId] = useState<string | null>(null);
+  const [meTeamId, setMeTeamId] = useState<string | null>(null);
   const load = useCallback(async (f: string, search: string) => {
     setLoading(true);
     const params = new URLSearchParams({ filter: f });
@@ -120,6 +141,37 @@ export default function ChatsPage() {
     setDetail(res.ok ? (await res.json()).conversation : null);
     setDetailLoading(false);
   }
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const res = await fetch('/api/auth/me');
+      if (active && res.ok) {
+        const u = (await res.json()).user;
+        setMeId(u?.id ?? null);
+        setMeTeamId(u?.teamId ?? null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useInboxRealtime({
+    userId: meId,
+    teamId: meTeamId,
+    conversationId: selectedId,
+    onInboxRefresh: () => load(filter, q),
+    onThreadRefresh: () => {
+      if (selectedId) selectConversation(selectedId);
+    },
+    onNotify: () => {
+      playBeep();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('Pesan baru', { body: 'Ada pesan WhatsApp baru di inbox.' });
+      }
+    },
+  });
 
   return (
     <Flex h="calc(100vh - 56px - 32px)" gap={0} style={{ overflow: 'hidden' }}>

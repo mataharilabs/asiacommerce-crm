@@ -6,6 +6,7 @@ import { getDb } from '@/db';
 import { conversationEvents, conversations, messages, teams, users } from '@/db/schema';
 import { canAccessTeam, canViewConversation } from '@/lib/auth';
 import { SendError } from '@/lib/outbound';
+import { emitActivity, emitInboxRefresh } from '@/lib/realtime';
 import type { User } from '@/db/schema';
 
 const STATUSES = ['new', 'open', 'waiting', 'closed'];
@@ -81,6 +82,7 @@ export async function assignConversation(
     { assigneeId, previous: conv.assigneeId },
     takingSelf ? `Diambil oleh ${name}` : `Ditugaskan ke ${name}`,
   );
+  await emitActivity(conv.teamId, conversationId);
 }
 
 /** Move the conversation to another team (rule 5). */
@@ -118,6 +120,8 @@ export async function transferTeam(
     .set({ teamId: toTeamId, assigneeId: null, updatedAt: now })
     .where(eq(conversations.id, conversationId));
   await logSystem(conversationId, user.id, 'transferred', { from: conv.teamId, to: toTeamId }, `Dipindahkan ke tim ${team.name}`);
+  await emitInboxRefresh(conv.teamId); // tim lama
+  await emitActivity(toTeamId, conversationId); // tim baru + thread
 }
 
 /** Open a second conversation for the same contact in another team (rule 5). */
@@ -161,6 +165,7 @@ export async function openForTeam(
     updatedAt: now,
   });
   await logSystem(newId, user.id, 'status_changed', { openedFrom: conversationId, team: toTeamId }, `Dibuka untuk tim ${team.name}`);
+  await emitActivity(toTeamId, newId);
   return { conversationId: newId, created: true };
 }
 
@@ -180,6 +185,7 @@ export async function setStatus(
     .where(eq(conversations.id, conversationId));
   const label = status === 'closed' ? 'Percakapan ditandai selesai' : `Status diubah ke ${status}`;
   await logSystem(conversationId, user.id, 'status_changed', { from: conv.status, to: status }, label);
+  await emitActivity(conv.teamId, conversationId);
 }
 
 /** Agents of a team, for the reassign dropdown. */
