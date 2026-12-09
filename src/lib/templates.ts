@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import { ulid } from 'ulid';
 import { getDb } from '@/db';
 import { templates } from '@/db/schema';
 import { canSeeAllTeams } from '@/lib/auth';
@@ -18,6 +19,8 @@ export type QuickReply = {
   shortcut: string | null;
   title: string;
   body: string;
+  teamId: string | null;
+  usageCount: number;
 };
 
 export async function listQuickReplies(user: Pick<User, 'role' | 'teamId'>): Promise<QuickReply[]> {
@@ -27,10 +30,65 @@ export async function listQuickReplies(user: Pick<User, 'role' | 'teamId'>): Pro
     ? base
     : and(base, or(isNull(templates.teamId), eq(templates.teamId, user.teamId ?? '')));
 
-  const rows = await db
-    .select({ id: templates.id, shortcut: templates.shortcut, title: templates.title, body: templates.body })
+  return db
+    .select({
+      id: templates.id,
+      shortcut: templates.shortcut,
+      title: templates.title,
+      body: templates.body,
+      teamId: templates.teamId,
+      usageCount: templates.usageCount,
+    })
     .from(templates)
-    .where(where);
+    .where(where)
+    .orderBy(asc(templates.shortcut));
+}
 
-  return rows;
+export type TemplateInput = {
+  shortcut?: string | null;
+  title: string;
+  body: string;
+  teamId?: string | null;
+};
+
+export async function createTemplate(data: TemplateInput): Promise<{ id: string }> {
+  const id = ulid();
+  const now = new Date();
+  await getDb().insert(templates).values({
+    id,
+    kind: 'quick_reply',
+    shortcut: data.shortcut ?? null,
+    title: data.title,
+    body: data.body,
+    teamId: data.teamId ?? null,
+    language: 'id',
+    usageCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return { id };
+}
+
+export async function updateTemplate(id: string, data: TemplateInput): Promise<void> {
+  await getDb()
+    .update(templates)
+    .set({
+      shortcut: data.shortcut ?? null,
+      title: data.title,
+      body: data.body,
+      teamId: data.teamId ?? null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(templates.id, id), eq(templates.kind, 'quick_reply')));
+}
+
+export async function deleteTemplate(id: string): Promise<void> {
+  await getDb().delete(templates).where(eq(templates.id, id));
+}
+
+export async function incrementTemplateUsage(id: string): Promise<void> {
+  await getDb()
+    .update(templates)
+    .set({ usageCount: sql`${templates.usageCount} + 1`, updatedAt: new Date() })
+    .where(eq(templates.id, id));
 }

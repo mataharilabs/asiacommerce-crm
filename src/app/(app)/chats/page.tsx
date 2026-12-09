@@ -558,6 +558,7 @@ function Composer({
 
   function pickTemplate(t: QuickReply) {
     setText(applyTemplate(t.body, { nama: contactName ?? '', agen: agentName }));
+    void fetch(`/api/templates/${t.id}/use`, { method: 'POST' });
   }
 
   async function send() {
