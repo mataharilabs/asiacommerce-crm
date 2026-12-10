@@ -48,6 +48,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Enable pgvector extension
+        run: npm run db:ext
+
       - name: Apply schema to the service database
         run: npm run db:push -- --force
 
