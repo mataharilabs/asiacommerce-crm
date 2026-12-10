@@ -26,6 +26,8 @@ import type { ChannelView } from '@/lib/channel-view';
 
 type Team = { id: string; name: string };
 
+const MAX_WHATSAPP_CHANNELS = 2;
+
 const STATUS_COLOR: Record<string, string> = {
   connected: 'green',
   disconnected: 'red',
@@ -82,13 +84,23 @@ export default function ChannelsPage() {
     refresh();
   }
 
+  const waCount = channels.filter((c) => c.type === 'whatsapp').length;
+  const atCap = waCount >= MAX_WHATSAPP_CHANNELS;
+
   return (
     <Stack gap="md">
-      <Group justify="space-between">
+      <Group justify="space-between" align="flex-start">
         <Title order={2}>Channels</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={open}>
-          Tambah nomor
-        </Button>
+        <Stack gap={4} align="flex-end">
+          <Button leftSection={<IconPlus size={16} />} onClick={open} disabled={atCap}>
+            Tambah nomor
+          </Button>
+          {atCap && (
+            <Text size="xs" c="dimmed">
+              Maksimal {MAX_WHATSAPP_CHANNELS} nomor WhatsApp — putuskan salah satu dulu.
+            </Text>
+          )}
+        </Stack>
       </Group>
 
       {loading ? (

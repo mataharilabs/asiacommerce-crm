@@ -13,6 +13,11 @@ import { encryptJson } from '@/lib/crypto';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+// Cap on WhatsApp numbers (Baileys). Each number is its own Railway gateway
+// instance; keep it small on purpose. Other channel types (Instagram, …) are
+// not counted against this limit.
+const MAX_WHATSAPP_CHANNELS = 2;
+
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ message: 'Unauthenticated.' }, { status: 401 });
@@ -50,6 +55,18 @@ export async function POST(req: Request) {
   }
 
   const { name, teamId, gatewayUrl, apiKey } = parsed.data;
+
+  const existingWa = await getDb()
+    .select({ id: channels.id })
+    .from(channels)
+    .where(eq(channels.type, 'whatsapp'));
+  if (existingWa.length >= MAX_WHATSAPP_CHANNELS) {
+    return NextResponse.json(
+      { message: `Maksimal ${MAX_WHATSAPP_CHANNELS} nomor WhatsApp. Putuskan salah satu dulu untuk menambah yang baru.` },
+      { status: 409 },
+    );
+  }
+
   const id = ulid();
   const now = new Date();
   const webhookSecret = crypto.randomBytes(24).toString('hex');
