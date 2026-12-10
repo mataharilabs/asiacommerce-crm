@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   varchar,
+  vector,
 } from 'drizzle-orm/pg-core';
 
 /**
@@ -209,6 +210,41 @@ export const appSettings = pgTable('app_settings', {
   updatedAt: ts('updated_at'),
 });
 
+// One AI agent config per team. mode: off | draft | auto. chatProvider/chatModel
+// null → fall back to the app-wide default_chat_provider + its model.
+export const aiAgents = pgTable('ai_agents', {
+  id: id(),
+  teamId: fk('team_id').notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  persona: text('persona'),
+  chatProvider: varchar('chat_provider', { length: 50 }),
+  chatModel: varchar('chat_model', { length: 255 }),
+  mode: varchar('mode', { length: 20 }).notNull().default('draft'),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+// A knowledge source (pasted text) scoped to a team.
+export const aiKnowledge = pgTable('ai_knowledge', {
+  id: id(),
+  teamId: fk('team_id').notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  content: text('content').notNull(),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+// Chunked knowledge + its embedding (pgvector). teamId is denormalized for fast
+// team-scoped nearest-neighbour retrieval. vector(1536) — see EMBEDDING_DIM.
+export const aiKnowledgeChunks = pgTable('ai_knowledge_chunks', {
+  id: id(),
+  knowledgeId: fk('knowledge_id').notNull(),
+  teamId: fk('team_id').notNull(),
+  content: text('content').notNull(),
+  embedding: vector('embedding', { dimensions: 1536 }),
+  createdAt: ts('created_at'),
+});
+
 export type User = typeof users.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
@@ -216,3 +252,5 @@ export type Channel = typeof channels.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Template = typeof templates.$inferSelect;
+export type AiAgent = typeof aiAgents.$inferSelect;
+export type AiKnowledge = typeof aiKnowledge.$inferSelect;

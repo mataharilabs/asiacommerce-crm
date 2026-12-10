@@ -107,7 +107,8 @@ class GoogleProvider implements AiProvider {
       const res = await fetch(`${this.base}/models/${model}:embedContent?key=${this.key}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ content: { parts: [{ text }] } }),
+        // Pin 1536 dims; gemini-embedding-001 defaults to 3072 which won't fit vector(1536).
+        body: JSON.stringify({ content: { parts: [{ text }] }, outputDimensionality: EMBEDDING_DIM }),
       });
       if (!res.ok) throw new Error(`Gemini embed ${res.status}: ${await res.text().catch(() => '')}`);
       const j = (await res.json()) as { embedding?: { values: number[] } };
