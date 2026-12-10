@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ulid } from 'ulid';
 import { getAgentViewsForTeams, upsertAgent } from '@/lib/ai/agents';
 import {
   addKnowledge,
@@ -32,7 +33,7 @@ describe('AI knowledge chunking (pure)', () => {
 
 describe('AI agent config (Fase 1b slice 2)', () => {
   it('upserts one agent per team and preserves fields on partial update', async () => {
-    const team = 'test-team-agent';
+    const team = ulid();
     await upsertAgent(team, { name: 'Sari', persona: 'Ramah', mode: 'draft' });
     let view = (await getAgentViewsForTeams([team]))[0];
     expect(view.configured).toBe(true);
@@ -47,7 +48,7 @@ describe('AI agent config (Fase 1b slice 2)', () => {
   });
 
   it('returns a default (unconfigured) view for teams without an agent', async () => {
-    const view = (await getAgentViewsForTeams(['team-never-configured']))[0];
+    const view = (await getAgentViewsForTeams([ulid()]))[0];
     expect(view.configured).toBe(false);
     expect(view.mode).toBe('off');
   });
