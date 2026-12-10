@@ -192,6 +192,23 @@ export const contactLabel = pgTable('contact_label', {
   updatedAt: ts('updated_at'),
 });
 
+export const aiProviders = pgTable('ai_providers', {
+  id: id(),
+  provider: varchar('provider', { length: 50 }).notNull(), // anthropic | openai | google
+  apiKey: text('api_key'), // encrypted
+  enabled: boolean('enabled').notNull().default(false),
+  chatModel: varchar('chat_model', { length: 255 }),
+  embeddingModel: varchar('embedding_model', { length: 255 }),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+export const appSettings = pgTable('app_settings', {
+  key: varchar('key', { length: 100 }).primaryKey(),
+  value: text('value'),
+  updatedAt: ts('updated_at'),
+});
+
 export type User = typeof users.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
