@@ -85,11 +85,18 @@ async function dispatch(job: string, attempts: number, payload: unknown): Promis
       await deliverMessage(messageId);
       return;
     }
+    case 'ai-reply': {
+      const conversationId = (payload as { conversationId?: string })?.conversationId;
+      if (!conversationId) throw new JobError('ai-reply: conversationId missing');
+      const { runAiReply } = await import('@/lib/ai/run-reply');
+      await runAiReply(conversationId);
+      return;
+    }
     default:
       throw new JobError(`Unknown job: ${job}`);
   }
 }
 
 export function isKnownJob(job: string): boolean {
-  return job === 'sample' || job === 'send-message';
+  return job === 'sample' || job === 'send-message' || job === 'ai-reply';
 }
