@@ -103,6 +103,14 @@ export async function ingestMessage(channelId: string, inbound: NormalizedInboun
     if (assigneeId) {
       await emitNotify(assigneeId, { conversationId, preview: inbound.body ?? '[media]' });
     }
+    // Auto AI reply (Slice 3b) — gated by agent auto_run + unassigned; async via
+    // QStash. Never let an AI hiccup break message ingestion.
+    try {
+      const { maybeEnqueueAiReply } = await import('./ai/run-reply');
+      await maybeEnqueueAiReply({ conversationId, teamId, assigneeId: assigneeId ?? null, body: inbound.body ?? null });
+    } catch {
+      // ignore — the message is already stored
+    }
   }
 
   return { deduped: false, conversationId, messageId, createdConversation: created };
