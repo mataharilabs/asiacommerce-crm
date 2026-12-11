@@ -53,11 +53,22 @@ export async function ingestMessage(channelId: string, inbound: NormalizedInboun
   if (!channel.teamId) throw new Error(`Channel ${channelId} has no team`);
   const teamId = channel.teamId;
 
-  const phone = normalizeE164(inbound.from);
-  const contactId = await resolveContact(phone, inbound.pushName);
-  // Store the full WhatsApp JID (…@s.whatsapp.net or …@lid) so replies can go
-  // back to the exact JID — a LID sender has no usable phone number.
-  await ensureIdentity(contactId, 'whatsapp', inbound.fromJid || inbound.from);
+  // WhatsApp matches contacts by phone; other channels (Instagram, …) have no
+  // phone, so match by the channel-scoped sender id instead.
+  const channelType = channel.type;
+  let contactId: string;
+  let identityExternalId: string;
+  if (channelType === 'whatsapp') {
+    const phone = normalizeE164(inbound.from);
+    contactId = await resolveContact(phone, inbound.pushName);
+    // Store the full WhatsApp JID (…@s.whatsapp.net or …@lid) so replies can go
+    // back to the exact JID — a LID sender has no usable phone number.
+    identityExternalId = inbound.fromJid || inbound.from;
+  } else {
+    identityExternalId = inbound.from;
+    contactId = await resolveContactByIdentity(channelType, identityExternalId, inbound.pushName);
+  }
+  await ensureIdentity(contactId, channelType, identityExternalId);
 
   const isInbound = !inbound.fromMe;
   const { conversationId, created } = await resolveConversation(contactId, teamId, channelId, isInbound, now);
@@ -135,6 +146,28 @@ async function resolveContact(phone: string, pushName?: string): Promise<string>
     createdAt: now,
     updatedAt: now,
   });
+  return id;
+}
+
+/** Non-WhatsApp contact lookup: by existing channel identity, else create. */
+async function resolveContactByIdentity(
+  channelType: string,
+  externalId: string,
+  pushName?: string,
+): Promise<string> {
+  const db = getDb();
+  const existing = (
+    await db
+      .select({ contactId: contactIdentities.contactId })
+      .from(contactIdentities)
+      .where(and(eq(contactIdentities.channelType, channelType), eq(contactIdentities.externalId, externalId)))
+      .limit(1)
+  )[0];
+  if (existing) return existing.contactId;
+
+  const now = new Date();
+  const id = ulid();
+  await db.insert(contacts).values({ id, name: pushName ?? null, phoneE164: null, createdAt: now, updatedAt: now });
   return id;
 }
 

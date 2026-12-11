@@ -56,3 +56,12 @@ export type BaileysCredentials = {
   apiKey: string;
   webhookSecret: string;
 };
+
+/** Decrypted shape of a Meta (Instagram / WhatsApp Cloud API) channel's creds. */
+export type MetaCredentials = {
+  // Instagram: the IG user id that sends/receives. WA Cloud API: the phone number id.
+  accountId: string;
+  accessToken: string; // Graph API access token (System User / Page)
+  appSecret: string; // for X-Hub-Signature-256 verification
+  verifyToken: string; // for the GET webhook verification handshake
+};
