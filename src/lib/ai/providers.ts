@@ -20,7 +20,7 @@ export const PROVIDER_META: Record<
 > = {
   anthropic: { label: 'Claude (Anthropic)', defaultChatModel: 'claude-opus-4-8', defaultEmbeddingModel: '', embeds: false },
   openai: { label: 'OpenAI', defaultChatModel: 'gpt-4o-mini', defaultEmbeddingModel: 'text-embedding-3-small', embeds: true },
-  google: { label: 'Google Gemini', defaultChatModel: 'gemini-2.0-flash', defaultEmbeddingModel: 'gemini-embedding-001', embeds: true },
+  google: { label: 'Google Gemini', defaultChatModel: 'gemini-3.8-flash', defaultEmbeddingModel: 'gemini-embedding-001', embeds: true },
 };
 
 function asError(e: unknown): string {
