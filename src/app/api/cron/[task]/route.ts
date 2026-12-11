@@ -1,9 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { lt } from 'drizzle-orm';
+import { lt, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getDb } from '@/db';
 import { webhookLogs } from '@/db/schema';
 import { env } from '@/env';
+
+// Idempotent DDL for the Fase 1b AI tables. Applied here (not drizzle-kit push)
+// because the dev machine has no egress to Neon; the Vercel runtime does. Safe to
+// re-run — every statement is IF NOT EXISTS.
+const AI_MIGRATION = [
+  'CREATE EXTENSION IF NOT EXISTS vector',
+  `CREATE TABLE IF NOT EXISTS ai_agents (
+     id char(26) PRIMARY KEY, team_id char(26) NOT NULL UNIQUE, name varchar(255) NOT NULL,
+     persona text, chat_provider varchar(50), chat_model varchar(255),
+     mode varchar(20) NOT NULL DEFAULT 'draft', created_at timestamp, updated_at timestamp)`,
+  `CREATE TABLE IF NOT EXISTS ai_knowledge (
+     id char(26) PRIMARY KEY, team_id char(26) NOT NULL, title varchar(255) NOT NULL,
+     content text NOT NULL, created_at timestamp, updated_at timestamp)`,
+  `CREATE TABLE IF NOT EXISTS ai_knowledge_chunks (
+     id char(26) PRIMARY KEY, knowledge_id char(26) NOT NULL, team_id char(26) NOT NULL,
+     content text NOT NULL, embedding vector(1536), created_at timestamp)`,
+];
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,6 +52,16 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ task: string }>
         updatedAt: now,
       });
       return NextResponse.json({ status: 'pong', time: now.toISOString() });
+
+    case 'migrate-ai': {
+      for (const stmt of AI_MIGRATION) await db.execute(sql.raw(stmt));
+      const result = await db.execute(
+        sql`select table_name from information_schema.tables where table_name in ('ai_agents','ai_knowledge','ai_knowledge_chunks') order by table_name`,
+      );
+      // neon-http returns rows[]; node-postgres returns { rows }.
+      const list = (Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? []) as Array<{ table_name: string }>;
+      return NextResponse.json({ status: 'ok', task, tables: list.map((r) => r.table_name) });
+    }
 
     case 'cleanup-webhook-logs': {
       const cutoff = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
