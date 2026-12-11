@@ -5,27 +5,40 @@ import { getDb } from '@/db';
 import { webhookLogs } from '@/db/schema';
 import { env } from '@/env';
 
-// Idempotent DDL for the Fase 1b AI tables. Applied here (not drizzle-kit push)
-// because the dev machine has no egress to Neon; the Vercel runtime does. Safe to
-// re-run — every statement is IF NOT EXISTS.
-const AI_MIGRATION = [
-  'CREATE EXTENSION IF NOT EXISTS vector',
-  `CREATE TABLE IF NOT EXISTS ai_agents (
+// Fresh-table DDL matching the Drizzle schema, applied from the Vercel runtime
+// (the dev machine has no egress to Neon). The original Neon DB was created by
+// the Fase 0 Laravel migrations, so some AI tables may pre-exist with different
+// columns; the reconciler below recreates them ONLY when empty + mismatched.
+const AI_CREATE: Record<string, string> = {
+  ai_agents: `CREATE TABLE ai_agents (
      id char(26) PRIMARY KEY, team_id char(26) NOT NULL UNIQUE, name varchar(255) NOT NULL,
      persona text, chat_provider varchar(50), chat_model varchar(255),
-     mode varchar(20) NOT NULL DEFAULT 'draft', created_at timestamp, updated_at timestamp)`,
-  `CREATE TABLE IF NOT EXISTS ai_knowledge (
+     mode varchar(20) NOT NULL DEFAULT 'draft', auto_run boolean NOT NULL DEFAULT false,
+     created_at timestamp, updated_at timestamp)`,
+  ai_knowledge: `CREATE TABLE ai_knowledge (
      id char(26) PRIMARY KEY, team_id char(26) NOT NULL, title varchar(255) NOT NULL,
      content text NOT NULL, created_at timestamp, updated_at timestamp)`,
-  `CREATE TABLE IF NOT EXISTS ai_knowledge_chunks (
+  ai_knowledge_chunks: `CREATE TABLE ai_knowledge_chunks (
      id char(26) PRIMARY KEY, knowledge_id char(26) NOT NULL, team_id char(26) NOT NULL,
      content text NOT NULL, embedding vector(1536), created_at timestamp)`,
-  `ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS auto_run boolean NOT NULL DEFAULT false`,
-  `CREATE TABLE IF NOT EXISTS ai_drafts (
+  ai_drafts: `CREATE TABLE ai_drafts (
      id char(26) PRIMARY KEY, conversation_id char(26) NOT NULL, team_id char(26) NOT NULL,
      body text NOT NULL, source varchar(20) NOT NULL DEFAULT 'auto',
      status varchar(20) NOT NULL DEFAULT 'pending', created_at timestamp, updated_at timestamp)`,
-];
+};
+
+const AI_EXPECTED: Record<string, string[]> = {
+  ai_agents: ['id', 'team_id', 'name', 'persona', 'chat_provider', 'chat_model', 'mode', 'auto_run', 'created_at', 'updated_at'],
+  ai_knowledge: ['id', 'team_id', 'title', 'content', 'created_at', 'updated_at'],
+  ai_knowledge_chunks: ['id', 'knowledge_id', 'team_id', 'content', 'embedding', 'created_at'],
+  ai_drafts: ['id', 'conversation_id', 'team_id', 'body', 'source', 'status', 'created_at', 'updated_at'],
+};
+
+// neon-http returns rows[]; node-postgres returns { rows }.
+function rowsOf(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) return result as Record<string, unknown>[];
+  return ((result as { rows?: unknown[] }).rows ?? []) as Record<string, unknown>[];
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,13 +72,45 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ task: string }>
       return NextResponse.json({ status: 'pong', time: now.toISOString() });
 
     case 'migrate-ai': {
-      for (const stmt of AI_MIGRATION) await db.execute(sql.raw(stmt));
-      const result = await db.execute(
-        sql`select table_name from information_schema.tables where table_name in ('ai_agents','ai_knowledge','ai_knowledge_chunks') order by table_name`,
-      );
-      // neon-http returns rows[]; node-postgres returns { rows }.
-      const list = (Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? []) as Array<{ table_name: string }>;
-      return NextResponse.json({ status: 'ok', task, tables: list.map((r) => r.table_name) });
+      await db.execute(sql.raw('CREATE EXTENSION IF NOT EXISTS vector'));
+      const report: Array<Record<string, unknown>> = [];
+      for (const [t, createSql] of Object.entries(AI_CREATE)) {
+        const exists =
+          rowsOf(
+            await db.execute(
+              sql.raw(`select 1 as e from information_schema.tables where table_schema='public' and table_name='${t}'`),
+            ),
+          ).length > 0;
+
+        let rowCount = 0;
+        let cols: string[] = [];
+        if (exists) {
+          rowCount = Number(rowsOf(await db.execute(sql.raw(`select count(*)::int as n from "${t}"`)))[0]?.n ?? 0);
+          cols = rowsOf(
+            await db.execute(
+              sql.raw(`select column_name from information_schema.columns where table_schema='public' and table_name='${t}'`),
+            ),
+          ).map((r) => String(r.column_name));
+        }
+
+        const missing = AI_EXPECTED[t].filter((c) => !cols.includes(c));
+        let action: string;
+        if (!exists) {
+          await db.execute(sql.raw(createSql));
+          action = 'created';
+        } else if (missing.length === 0) {
+          action = 'ok';
+        } else if (rowCount === 0) {
+          // Empty leftover (e.g. Fase 0 Laravel table) with wrong columns — rebuild.
+          await db.execute(sql.raw(`DROP TABLE IF EXISTS "${t}" CASCADE`));
+          await db.execute(sql.raw(createSql));
+          action = 'recreated';
+        } else {
+          action = 'MISMATCH_KEPT'; // has data — never auto-drop; needs manual review
+        }
+        report.push({ table: t, existed: exists, rowCount, missing, action });
+      }
+      return NextResponse.json({ status: 'ok', task, report });
     }
 
     case 'cleanup-webhook-logs': {
