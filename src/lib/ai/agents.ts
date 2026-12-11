@@ -17,6 +17,7 @@ export type AgentView = {
   chatProvider: ProviderName | null;
   chatModel: string | null;
   mode: AgentMode;
+  autoRun: boolean;
   configured: boolean;
 };
 
@@ -28,6 +29,7 @@ function toView(teamId: string, row: AiAgent | undefined): AgentView {
     chatProvider: (row?.chatProvider as ProviderName | null) ?? null,
     chatModel: row?.chatModel ?? null,
     mode: (row?.mode as AgentMode) ?? 'off',
+    autoRun: row?.autoRun ?? false,
     configured: Boolean(row),
   };
 }
@@ -50,6 +52,7 @@ export type AgentUpsert = {
   chatProvider?: ProviderName | null;
   chatModel?: string | null;
   mode?: AgentMode;
+  autoRun?: boolean;
 };
 
 export async function upsertAgent(teamId: string, input: AgentUpsert): Promise<void> {
@@ -62,6 +65,7 @@ export async function upsertAgent(teamId: string, input: AgentUpsert): Promise<v
     chatProvider: input.chatProvider ?? existing?.chatProvider ?? null,
     chatModel: input.chatModel ?? existing?.chatModel ?? null,
     mode: input.mode ?? (existing?.mode as AgentMode | undefined) ?? 'draft',
+    autoRun: input.autoRun ?? existing?.autoRun ?? false,
     updatedAt: now,
   };
   if (existing) {

@@ -220,6 +220,22 @@ export const aiAgents = pgTable('ai_agents', {
   chatProvider: varchar('chat_provider', { length: 50 }),
   chatModel: varchar('chat_model', { length: 255 }),
   mode: varchar('mode', { length: 20 }).notNull().default('draft'),
+  // Auto-trigger on new inbound for unassigned conversations. When false the AI
+  // only runs when an agent clicks "Sarankan AI" (manual draft).
+  autoRun: boolean('auto_run').notNull().default(false),
+  createdAt: ts('created_at'),
+  updatedAt: ts('updated_at'),
+});
+
+// A generated reply awaiting an agent. One pending draft per conversation;
+// source: auto (inbound trigger) | manual (Sarankan AI button).
+export const aiDrafts = pgTable('ai_drafts', {
+  id: id(),
+  conversationId: fk('conversation_id').notNull(),
+  teamId: fk('team_id').notNull(),
+  body: text('body').notNull(),
+  source: varchar('source', { length: 20 }).notNull().default('auto'),
+  status: varchar('status', { length: 20 }).notNull().default('pending'),
   createdAt: ts('created_at'),
   updatedAt: ts('updated_at'),
 });
@@ -254,3 +270,4 @@ export type Message = typeof messages.$inferSelect;
 export type Template = typeof templates.$inferSelect;
 export type AiAgent = typeof aiAgents.$inferSelect;
 export type AiKnowledge = typeof aiKnowledge.$inferSelect;
+export type AiDraft = typeof aiDrafts.$inferSelect;
