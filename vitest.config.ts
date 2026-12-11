@@ -8,6 +8,10 @@ export default defineConfig({
     setupFiles: ['tests/setup.ts'],
     testTimeout: 30000,
     hookTimeout: 30000,
+    // These are integration tests against ONE shared database. Running files in
+    // parallel lets inserts from one file leak into another's global
+    // before/after counts (e.g. the dashboard KPI delta). Run them serially.
+    fileParallelism: false,
   },
   resolve: {
     alias: {

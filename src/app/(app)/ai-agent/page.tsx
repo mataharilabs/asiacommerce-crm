@@ -12,6 +12,7 @@ import {
   PasswordInput,
   Select,
   Stack,
+  Switch,
   Tabs,
   Text,
   Textarea,
@@ -176,6 +177,7 @@ export default function AiAgentPage() {
           <Tabs.Tab value="provider">Provider</Tabs.Tab>
           <Tabs.Tab value="agent">Agent</Tabs.Tab>
           <Tabs.Tab value="knowledge">Knowledge</Tabs.Tab>
+          <Tabs.Tab value="tester">Tester</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="provider" pt="md">
@@ -273,6 +275,10 @@ export default function AiAgentPage() {
         <Tabs.Panel value="knowledge" pt="md">
           <KnowledgeSettings />
         </Tabs.Panel>
+
+        <Tabs.Panel value="tester" pt="md">
+          <TesterPanel />
+        </Tabs.Panel>
       </Tabs>
     </Stack>
   );
@@ -286,6 +292,7 @@ type AgentView = {
   chatProvider: string | null;
   chatModel: string | null;
   mode: string;
+  autoRun: boolean;
   configured: boolean;
 };
 
@@ -341,6 +348,7 @@ function AgentSettings() {
         chatProvider: a.chatProvider,
         chatModel: a.chatModel || null,
         mode: a.mode,
+        autoRun: a.autoRun,
       }),
     });
     setBusy(null);
@@ -390,6 +398,13 @@ function AgentSettings() {
                 value={a.persona}
                 onChange={(e) => patch(t.id, { persona: e.currentTarget.value })}
               />
+              <Switch
+                label="Jalan otomatis saat percakapan belum ditangani agen"
+                description="Jika mati, AI hanya jalan saat agen menekan “Sarankan AI”. (Pengiriman otomatis aktif di Slice 3b.)"
+                checked={a.autoRun}
+                onChange={(e) => patch(t.id, { autoRun: e.currentTarget.checked })}
+                disabled={a.mode === 'off'}
+              />
               <Group grow>
                 <Select
                   label="Provider chat (opsional)"
@@ -415,6 +430,94 @@ function AgentSettings() {
           </Card>
         );
       })}
+    </Stack>
+  );
+}
+
+function TesterPanel() {
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<{ body: string; grounded: boolean; chunks: number; wantsHuman: boolean } | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const res = await fetch('/api/ai/agents');
+      if (!active) return;
+      if (res.ok) {
+        const d = await res.json();
+        setTeams(d.teams);
+        if (d.teams[0]) setTeamId(d.teams[0].id);
+      }
+      setLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function run() {
+    if (!teamId) return;
+    setRunning(true);
+    setError('');
+    setResult(null);
+    const res = await fetch('/api/ai/test-reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamId, message }),
+    });
+    setRunning(false);
+    if (res.ok) setResult(await res.json());
+    else setError((await res.json().catch(() => ({})))?.message ?? 'Gagal.');
+  }
+
+  if (loading) return <Loader />;
+
+  return (
+    <Stack gap="md">
+      <Text c="dimmed" size="sm">
+        Coba agent tanpa pelanggan nyata. Tidak mengirim apa pun — hanya menampilkan draf jawaban.
+      </Text>
+      <Select
+        label="Tim"
+        data={teams.map((t) => ({ value: t.id, label: t.name }))}
+        value={teamId}
+        onChange={setTeamId}
+        allowDeselect={false}
+        maw={280}
+      />
+      <Textarea
+        label="Pesan pelanggan (contoh)"
+        autosize
+        minRows={2}
+        value={message}
+        onChange={(e) => setMessage(e.currentTarget.value)}
+        placeholder="Mis. Apakah bisa kirim ke Surabaya? Berapa ongkirnya?"
+      />
+      <Group>
+        <Button size="xs" onClick={run} loading={running} disabled={!message.trim()}>
+          Coba
+        </Button>
+      </Group>
+      {error && <Alert color="red" variant="light">{error}</Alert>}
+      {result && (
+        <Card withBorder radius="md" padding="md">
+          <Stack gap="xs">
+            <Group gap="xs">
+              <Badge variant="light" color={result.grounded ? 'green' : 'yellow'}>
+                {result.grounded ? 'Didukung knowledge' : 'Tanpa knowledge relevan'}
+              </Badge>
+              <Badge variant="light" color="gray">{result.chunks} chunk dipakai</Badge>
+              {result.wantsHuman && <Badge variant="light" color="orange">Minta manusia</Badge>}
+            </Group>
+            <Text style={{ whiteSpace: 'pre-wrap' }}>{result.body}</Text>
+          </Stack>
+        </Card>
+      )}
     </Stack>
   );
 }

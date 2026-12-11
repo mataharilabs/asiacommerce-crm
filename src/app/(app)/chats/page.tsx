@@ -588,19 +588,49 @@ function Composer({
   const [error, setError] = useState('');
   const [templates, setTemplates] = useState<QuickReply[]>([]);
   const [agentName, setAgentName] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+  const [draft, setDraft] = useState<{ id: string; body: string; source: string } | null>(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [tplRes, meRes] = await Promise.all([fetch('/api/templates'), fetch('/api/auth/me')]);
+      const [tplRes, meRes, draftRes] = await Promise.all([
+        fetch('/api/templates'),
+        fetch('/api/auth/me'),
+        fetch(`/api/conversations/${conversationId}/ai-suggest`),
+      ]);
       if (!active) return;
       if (tplRes.ok) setTemplates((await tplRes.json()).templates ?? []);
       if (meRes.ok) setAgentName((await meRes.json()).user?.name ?? '');
+      if (draftRes.ok) setDraft((await draftRes.json()).draft ?? null);
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [conversationId]);
+
+  async function suggest() {
+    if (suggesting) return;
+    setSuggesting(true);
+    setError('');
+    const res = await fetch(`/api/conversations/${conversationId}/ai-suggest`, { method: 'POST' });
+    setSuggesting(false);
+    if (res.ok) {
+      setDraft((await res.json()).draft ?? null);
+    } else {
+      setError((await res.json().catch(() => ({})))?.message ?? 'Gagal membuat draf AI.');
+    }
+  }
+
+  function useDraft() {
+    if (draft) setText(draft.body);
+    setDraft(null);
+  }
+
+  async function discardDraft() {
+    setDraft(null);
+    await fetch(`/api/conversations/${conversationId}/ai-suggest`, { method: 'DELETE' });
+  }
 
   const showTemplates = mode === 'reply' && text.startsWith('/');
   const query = text.slice(1).toLowerCase();
@@ -671,6 +701,28 @@ function Composer({
           {error}
         </Alert>
       )}
+      {mode === 'reply' && draft && (
+        <Alert color="violet" mb={6} variant="light" p="xs">
+          <Group justify="space-between" wrap="nowrap" gap="xs">
+            <div style={{ minWidth: 0 }}>
+              <Text size="xs" fw={600}>
+                Draf AI {draft.source === 'auto' ? '(otomatis)' : ''}
+              </Text>
+              <Text size="xs" c="dimmed" lineClamp={3} style={{ whiteSpace: 'pre-wrap' }}>
+                {draft.body}
+              </Text>
+            </div>
+            <Group gap={4} wrap="nowrap">
+              <Button size="compact-xs" variant="light" color="violet" onClick={useDraft}>
+                Pakai
+              </Button>
+              <Button size="compact-xs" variant="subtle" color="gray" onClick={discardDraft}>
+                Buang
+              </Button>
+            </Group>
+          </Group>
+        </Alert>
+      )}
       <Popover opened={showTemplates && matches.length > 0} position="top-start" width="target">
         <Popover.Target>
           <Textarea
@@ -702,7 +754,14 @@ function Composer({
           </Stack>
         </Popover.Dropdown>
       </Popover>
-      <Group justify="flex-end" mt={6}>
+      <Group justify="space-between" mt={6}>
+        {mode === 'reply' ? (
+          <Button size="xs" variant="light" color="violet" onClick={suggest} loading={suggesting}>
+            Sarankan AI
+          </Button>
+        ) : (
+          <span />
+        )}
         <Button size="xs" onClick={send} loading={sending} color={mode === 'note' ? 'yellow' : undefined}>
           {mode === 'reply' ? 'Kirim' : 'Simpan catatan'}
         </Button>

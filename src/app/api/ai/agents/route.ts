@@ -25,6 +25,7 @@ const schema = z.object({
   chatProvider: z.enum(['anthropic', 'openai', 'google']).nullable().optional(),
   chatModel: z.string().nullable().optional(),
   mode: z.enum(AGENT_MODES).optional(),
+  autoRun: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {

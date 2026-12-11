@@ -20,6 +20,11 @@ const AI_MIGRATION = [
   `CREATE TABLE IF NOT EXISTS ai_knowledge_chunks (
      id char(26) PRIMARY KEY, knowledge_id char(26) NOT NULL, team_id char(26) NOT NULL,
      content text NOT NULL, embedding vector(1536), created_at timestamp)`,
+  `ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS auto_run boolean NOT NULL DEFAULT false`,
+  `CREATE TABLE IF NOT EXISTS ai_drafts (
+     id char(26) PRIMARY KEY, conversation_id char(26) NOT NULL, team_id char(26) NOT NULL,
+     body text NOT NULL, source varchar(20) NOT NULL DEFAULT 'auto',
+     status varchar(20) NOT NULL DEFAULT 'pending', created_at timestamp, updated_at timestamp)`,
 ];
 
 export const runtime = 'nodejs';
