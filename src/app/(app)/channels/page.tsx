@@ -21,7 +21,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconCopy, IconPlus, IconRefresh } from '@tabler/icons-react';
+import { IconCopy, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
 import type { ChannelView } from '@/lib/channel-view';
 
 type Team = { id: string; name: string };
@@ -84,6 +84,17 @@ export default function ChannelsPage() {
     refresh();
   }
 
+  async function remove(id: string) {
+    if (!window.confirm('Hapus channel ini? Tindakan permanen dan hanya untuk channel yang gagal/batal disambungkan.')) {
+      return;
+    }
+    const res = await fetch(`/api/channels/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      window.alert((await res.json().catch(() => ({})))?.message ?? 'Gagal menghapus channel.');
+    }
+    refresh();
+  }
+
   const waCount = channels.filter((c) => c.type === 'whatsapp').length;
   const atCap = waCount >= MAX_WHATSAPP_CHANNELS;
 
@@ -133,6 +144,15 @@ export default function ChannelsPage() {
                       Putuskan
                     </Button>
                   )}
+                  <Button
+                    variant="subtle"
+                    color="red"
+                    size="xs"
+                    leftSection={<IconTrash size={14} />}
+                    onClick={() => remove(c.id)}
+                  >
+                    Hapus
+                  </Button>
                 </Group>
               </Stack>
             </Card>
