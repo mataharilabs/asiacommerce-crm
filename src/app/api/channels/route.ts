@@ -8,14 +8,15 @@ import { channels } from '@/db/schema';
 import { env } from '@/env';
 import { ROLE_ADMIN, canSeeAllTeams, getCurrentUser } from '@/lib/auth';
 import { toChannelView } from '@/lib/channel-view';
+import { createGatewaySession, deleteGatewaySession, setGatewayWebhook } from '@/lib/channels/gateway-admin';
 import { encryptJson } from '@/lib/crypto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Cap on WhatsApp numbers (Baileys). Each number is its own Railway gateway
-// instance; keep it small on purpose. Other channel types (Instagram, …) are
-// not counted against this limit.
+// Cap on WhatsApp numbers (Baileys). All numbers share one multi-session gateway
+// on the VPS; keep the cap small on purpose. Other channel types (Instagram, …)
+// are not counted against this limit.
 const MAX_WHATSAPP_CHANNELS = 2;
 
 export async function GET() {
@@ -38,8 +39,6 @@ const createSchema = z.object({
   name: z.string().min(1),
   teamId: z.string().min(1),
   provider: z.literal('baileys').default('baileys'),
-  gatewayUrl: z.string().url(),
-  apiKey: z.string().min(1),
 });
 
 export async function POST(req: Request) {
@@ -54,7 +53,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: 'Input tidak valid.' }, { status: 422 });
   }
 
-  const { name, teamId, gatewayUrl, apiKey } = parsed.data;
+  const { name, teamId } = parsed.data;
 
   const existingWa = await getDb()
     .select({ id: channels.id })
@@ -70,7 +69,35 @@ export async function POST(req: Request) {
   const id = ulid();
   const now = new Date();
   const webhookSecret = crypto.randomBytes(24).toString('hex');
-  const credentials = encryptJson({ gatewayUrl, apiKey, webhookSecret });
+  const webhookUrl = `${env.appUrl}/api/webhooks/baileys/${id}`;
+
+  // One gateway for all numbers: spin up a session, then point it at our webhook.
+  // The admin never sees a URL/key/secret — the CRM wires it end-to-end.
+  let session;
+  try {
+    session = await createGatewaySession(name);
+  } catch {
+    return NextResponse.json(
+      { message: 'Gagal membuat sesi di gateway WhatsApp. Coba lagi sebentar.' },
+      { status: 502 },
+    );
+  }
+
+  try {
+    await setGatewayWebhook(session.id, webhookUrl, webhookSecret);
+  } catch {
+    await deleteGatewaySession(session.id); // roll back the orphaned session
+    return NextResponse.json(
+      { message: 'Gagal menautkan webhook ke gateway WhatsApp. Coba lagi sebentar.' },
+      { status: 502 },
+    );
+  }
+
+  const credentials = encryptJson({
+    gatewayUrl: session.gatewayUrl,
+    apiKey: session.apiKey,
+    webhookSecret,
+  });
 
   await getDb().insert(channels).values({
     id,
@@ -84,7 +111,6 @@ export async function POST(req: Request) {
     updatedAt: now,
   });
 
-  // webhookUrl + secret are returned once so the admin can configure the gateway.
   return NextResponse.json(
     {
       channel: toChannelView({
@@ -100,8 +126,6 @@ export async function POST(req: Request) {
         createdAt: now,
         updatedAt: now,
       }),
-      webhookUrl: `${env.appUrl}/api/webhooks/baileys/${id}`,
-      webhookSecret,
     },
     { status: 201 },
   );

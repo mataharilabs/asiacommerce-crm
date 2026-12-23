@@ -56,4 +56,13 @@ export const env = {
       cluster: optional('NEXT_PUBLIC_PUSHER_CLUSTER', 'ap1'),
     };
   },
+  // Single shared multi-session WhatsApp gateway (wa-gateway on the VPS). The CRM
+  // drives it over its /admin API so adding a number is one click — no per-number
+  // URL/key/webhook to paste by hand.
+  get waGatewayUrl() {
+    return required('WA_GATEWAY_URL');
+  },
+  get waGatewayAdminToken() {
+    return required('WA_GATEWAY_ADMIN_TOKEN');
+  },
 };

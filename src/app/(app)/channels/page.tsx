@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActionIcon,
   Alert,
   Badge,
   Button,
   Card,
   Code,
-  CopyButton,
   Group,
   Image,
   Loader,
@@ -21,7 +19,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconCopy, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
+import { IconPlus, IconTrash } from '@tabler/icons-react';
 import type { ChannelView } from '@/lib/channel-view';
 
 type Team = { id: string; name: string };
@@ -253,12 +251,10 @@ function AddNumberModal({
 }) {
   const [name, setName] = useState('');
   const [teamId, setTeamId] = useState<string | null>(null);
-  const [gatewayUrl, setGatewayUrl] = useState('');
-  const [apiKey, setApiKey] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const [created, setCreated] = useState<{ id: string; webhookUrl: string; webhookSecret: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string } | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [state, setState] = useState<string>('pending_qr');
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -266,8 +262,6 @@ function AddNumberModal({
   const reset = useCallback(() => {
     setName('');
     setTeamId(null);
-    setGatewayUrl('');
-    setApiKey('');
     setError('');
     setCreated(null);
     setQr(null);
@@ -303,12 +297,12 @@ function AddNumberModal({
     const res = await fetch('/api/channels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, teamId, provider: 'baileys', gatewayUrl, apiKey }),
+      body: JSON.stringify({ name, teamId, provider: 'baileys' }),
     });
     setSubmitting(false);
     if (res.status === 201) {
       const d = await res.json();
-      setCreated({ id: d.channel.id, webhookUrl: d.webhookUrl, webhookSecret: d.webhookSecret });
+      setCreated({ id: d.channel.id });
       onDone();
     } else {
       setError((await res.json().catch(() => ({})))?.message ?? 'Gagal menambah nomor.');
@@ -341,19 +335,6 @@ function AddNumberModal({
               value={teamId}
               onChange={setTeamId}
             />
-            <TextInput
-              label="URL gateway"
-              placeholder="https://wa-gateway-xxx.up.railway.app"
-              required
-              value={gatewayUrl}
-              onChange={(e) => setGatewayUrl(e.currentTarget.value)}
-            />
-            <TextInput
-              label="API key gateway"
-              required
-              value={apiKey}
-              onChange={(e) => setApiKey(e.currentTarget.value)}
-            />
             <Button type="submit" loading={submitting} disabled={!teamId}>
               Buat & tampilkan QR
             </Button>
@@ -361,12 +342,6 @@ function AddNumberModal({
         </form>
       ) : (
         <Stack gap="sm">
-          <Alert color="blue" variant="light">
-            Salin URL & secret webhook ini ke instance gateway (WEBHOOK_URL / WEBHOOK_SECRET).
-          </Alert>
-          <WebhookField label="Webhook URL" value={created.webhookUrl} />
-          <WebhookField label="Webhook secret" value={created.webhookSecret} />
-
           {state === 'connected' ? (
             <Alert color="green">Tersambung! Nomor siap dipakai.</Alert>
           ) : qr ? (
@@ -400,22 +375,3 @@ function AddNumberModal({
   );
 }
 
-function WebhookField({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <Text size="xs" c="dimmed">
-        {label}
-      </Text>
-      <Group gap="xs" wrap="nowrap">
-        <Code style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</Code>
-        <CopyButton value={value}>
-          {({ copied, copy }) => (
-            <ActionIcon variant="light" color={copied ? 'green' : 'gray'} onClick={copy}>
-              {copied ? <IconRefresh size={16} /> : <IconCopy size={16} />}
-            </ActionIcon>
-          )}
-        </CopyButton>
-      </Group>
-    </div>
-  );
-}
